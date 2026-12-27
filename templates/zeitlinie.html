@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Zeitlinie{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Zeitlinie Ackerflächen{% if nur_parzelle %}: {{ nur_parzelle.anzeige }}{% endif %}</h1>
+  <form method="get" class="form-actions zl-bereich">
+    {% if nur %}<input type="hidden" name="parzelle" value="{{ nur }}">{% endif %}
+    <label>von <select name="von" onchange="this.form.submit()">{% for j in range(2015, 2036) %}<option {{ 'selected' if j == von }}>{{ j }}</option>{% endfor %}</select></label>
+    <label>bis <select name="bis" onchange="this.form.submit()">{% for j in range(2015, 2036) %}<option {{ 'selected' if j == bis }}>{{ j }}</option>{% endfor %}</select></label>
+    <select name="bw" onchange="this.form.submit()" style="width:auto" title="Bewirtschafter (in einem Jahr des Bereichs)">
+      <option value="">alle Bewirtschafter</option>
+      {% for b in alle_bewirtschafter() %}<option value="{{ b.id }}" {{ 'selected' if bw_filter == b.id|string }}>{{ b.name }}</option>{% endfor %}
+      <option value="ohne" {{ 'selected' if bw_filter == 'ohne' }}>ohne Bewirtschafter</option>
+    </select>
+    {% if nur %}<a href="{{ url_for('zeitlinie', von=von, bis=bis) }}" class="btn small ghost">Alle Ackerparzellen</a>{% endif %}
+  </form>
+</div>
+
+<div class="zl-legende">
+  {% for name, f in legende %}<span><i style="background:{{ f }}"></i>{{ name }}</span>{% endfor %}
+  <span><i class="zl-muster plan"></i>geplant</span>
+  <span><i class="zl-muster geschaetzt"></i>noch keine Ernte, Ende aus der Kulturdauer geschätzt</span>
+  <span><i class="zl-muster dauer"></i>Dauerkultur</span>
+  <span><i class="zl-muster zwischen"></i>Zwischenkultur</span>
+  <span><i class="zl-muster nicht-bew"></i>nicht selbst bewirtschaftet</span>
+  <span><i class="zl-muster fremd"></i>Kultur durch Dritte (zählt nur für die Fruchtfolge)</span>
+  <span><i class="zl-muster geteilt"></i>in Schläge geteilt</span>
+  <span><i class="zl-muster schlagmarke"></i>Eintrag auf einem Schlag (bei der Parzelle markiert)</span>
+  <span><i class="zl-muster schnitt"></i>Schnitt (Grünland)</span>
+  <span>⚠ Fruchtfolge</span>
+</div>
+{% if current_user.is_admin %}<p class="hint small" style="margin:2px 0 8px">Balken = Saat bis Ernte, dick umrandet = Hauptkultur des Jahres.
+  <strong>Planen:</strong> in eine Zeile klicken (an der Stelle der geplanten Saat). Geplante Kultur anklicken zum Ändern oder Löschen.</p>{% endif %}
+
+<div class="zl" data-von="{{ achse.von.isoformat() }}" data-tage="{{ achse.tage }}">
+  <div class="zl-row zl-kopf">
+    <div class="zl-label">Parzelle</div>
+    <div class="zl-spur">
+      {% for j in jahre %}<div class="zl-jahr" style="left:{{ j.links }}%;width:{{ j.breite }}%">{{ j.jahr }}</div>{% endfor %}
+      {% for m in monate %}<div class="zl-monat" style="left:{{ m }}%"></div>{% endfor %}
+    </div>
+  </div>
+  {% for z in zeilen %}{% set gruppe = loop.index %}
+  <div class="zl-gruppe{{ ' ungerade' if loop.index is odd }}{{ ' mit-schlaegen' if z.spuren|length > 1 }}">
+  {% for sp in z.spuren %}
+  <div class="zl-row{{ '' if sp.haupt else ' sub' }}">
+    <div class="zl-label" title="{{ sp.label }} ({{ '%.2f'|format(sp.flaeche or 0) }} ha)">
+      {% if sp.bw %}<span class="bw-kurz" style="--bw:{{ sp.bw.farbe }}" title="Bewirtschafter {{ bw_jahr }}: {{ sp.bw.name }}">{{ sp.bw.kurz }}</span>{% endif %}
+      {% if sp.haupt %}<a href="{{ url_for('parzelle_detail', pid=sp.pid) }}">{{ sp.label }}</a>
+      <span class="muted small">{{ '%.2f'|format(sp.flaeche or 0) }}</span>
+      {% else %}<span class="muted">↳</span> {{ sp.label }} <span class="muted small">{{ '%.2f'|format(sp.flaeche or 0) }}</span>{% endif %}
+    </div>
+    <div class="zl-spur{{ ' planbar' if current_user.is_admin }}" data-pid="{{ sp.pid }}" data-gruppe="{{ gruppe }}" data-label="{{ sp.label }}">
+      {% for j in jahre %}{% if not loop.first %}<div class="zl-jahrlinie" style="left:{{ j.links }}%"></div>{% endif %}{% endfor %}
+      {% for b in sp.baender %}<div class="zl-band {{ b.klasse }}" style="left:{{ b.links }}%;width:{{ b.breite }}%" title="{{ b.text }}"></div>{% endfor %}
+      {% if heute_pct is not none %}<div class="zl-heute" style="left:{{ heute_pct }}%"></div>{% endif %}
+      {% for b in sp.balken %}
+        {% if b.plan %}
+        <button type="button" class="zl-bar {{ b.klasse }}" style="left:{{ b.links }}%;width:{{ b.breite }}%;--f:{{ b.farbe }}" title="{{ b.title }}"
+          data-id="{{ b.plan.id }}" data-pid="{{ b.plan.parzelle_id }}" data-kultur="{{ b.plan.kultur_id }}"
+          data-saat="{{ b.plan.saat.isoformat() }}" data-ernte="{{ b.plan.ernte.isoformat() if b.plan.ernte else '' }}"
+          data-zwischen="{{ 1 if b.plan.zwischen else '' }}" data-bemerkung="{{ b.plan.bemerkung or '' }}"
+          data-umgesetzt="{{ 1 if b.umgesetzt else '' }}">{% if b.warnung %}⚠ {% endif %}{{ b.text }}</button>
+        {% else %}
+        <a class="zl-bar {{ b.klasse }}" style="left:{{ b.links }}%;width:{{ b.breite }}%;--f:{{ b.farbe }}" title="{{ b.title }}"
+          {% if b.url %}href="{{ b.url }}"{% endif %}>{% if b.warnung %}⚠ {% endif %}{{ b.text }}{% for m in b.marken %}<i class="zl-schnitt" style="left:{{ m.pos }}%" title="Schnitt {{ m.datum }}"></i>{% endfor %}</a>
+        {% endif %}
+      {% endfor %}
+      {% for m in sp.schlag_marken or [] %}<i class="zl-schlagmarke" style="left:{{ m.links }}%;width:{{ m.breite }}%;bottom:{{ 0 + m.spur * 5 }}px;--f:{{ m.farbe }}" title="{{ m.title }}"></i>{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  </div>
+  {% else %}
+  <p class="hint">Keine Ackerparzellen im gewählten Zeitraum.</p>
+  {% endfor %}
+</div>
+
+{% if hinweise %}
+<details class="card" style="margin-top:12px"><summary>Hinweise ({{ hinweise|length }}): Kulturen ohne Datum oder lange ohne Ernte</summary>
+  <ul class="small">{% for h in hinweise %}<li>{{ h }}</li>{% endfor %}</ul></details>
+{% endif %}
+
+{% if current_user.is_admin %}
+<dialog id="plan-dialog" class="zl-dialog">
+  <form method="post" action="{{ url_for('zeitlinie_plan') }}" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="zurueck" value="{{ request.full_path }}">
+    <input type="hidden" name="plan_id" id="pd-id">
+    <h2 id="pd-titel" style="margin:0 0 6px">Kultur planen</h2>
+    <div class="fld"><label for="pd-pid">Parzelle / Schlag</label><select name="parzelle_id" id="pd-pid"></select></div>
+    <div class="fld"><label for="pd-kultur">Kultur</label>
+      <select name="kultur_id" id="pd-kultur" required><option value="">– wählen –</option>
+        {% for k in kulturen %}<option value="{{ k.id }}">{{ k.name }}</option>{% endfor %}</select></div>
+    <div class="fld-row">
+      <div class="fld"><label for="pd-saat">Saat geplant</label><input type="date" name="saat" id="pd-saat" required></div>
+      <div class="fld"><label for="pd-ernte">Ernte geplant</label><input type="date" name="ernte" id="pd-ernte"></div>
+    </div>
+    <label class="inline-check"><input type="checkbox" name="zwischen" id="pd-zwischen" value="1"> Zwischenkultur</label>
+    <div class="fld"><label for="pd-bem">Bemerkung</label><input type="text" name="bemerkung" id="pd-bem" maxlength="300"></div>
+    <p class="hint small" id="pd-umgesetzt" hidden>Die Saat dieser Kultur ist bereits erfasst. Planung abschliessen?</p>
+    <div class="form-actions">
+      <button type="submit" name="aktion" value="speichern" class="btn primary">Speichern</button>
+      <button type="submit" name="aktion" value="erledigt" class="btn ghost" id="pd-erledigt" formnovalidate hidden>Abschliessen (umgesetzt)</button>
+      <button type="submit" name="aktion" value="loeschen" class="btn ghost" id="pd-loeschen" formnovalidate hidden
+              onclick="return confirm('Planung löschen?')">Löschen</button>
+      <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Abbrechen</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var zl = document.querySelector(".zl"), dlg = document.getElementById("plan-dialog");
+  if (!zl || !dlg) return;
+  var von = new Date(zl.dataset.von + "T00:00:00"), tage = +zl.dataset.tage;
+  function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function optionen(gruppe, pid) {
+    var sel = document.getElementById("pd-pid"); sel.innerHTML = "";
+    document.querySelectorAll('.zl-spur[data-gruppe="' + gruppe + '"]').forEach(function (s) {
+      var o = document.createElement("option"); o.value = s.dataset.pid; o.textContent = s.dataset.label;
+      if (s.dataset.pid === String(pid)) o.selected = true; sel.appendChild(o);
+    });
+  }
+  function oeffnen(werte) {
+    document.getElementById("pd-titel").textContent = werte.id ? "Planung ändern" : "Kultur planen";
+    document.getElementById("pd-id").value = werte.id || "";
+    document.getElementById("pd-kultur").value = werte.kultur || "";
+    document.getElementById("pd-saat").value = werte.saat || "";
+    document.getElementById("pd-ernte").value = werte.ernte || "";
+    document.getElementById("pd-zwischen").checked = !!werte.zwischen;
+    document.getElementById("pd-bem").value = werte.bemerkung || "";
+    document.getElementById("pd-loeschen").hidden = !werte.id;
+    document.getElementById("pd-erledigt").hidden = !werte.id;
+    document.getElementById("pd-umgesetzt").hidden = !werte.umgesetzt;
+    dlg.showModal();
+  }
+  document.querySelectorAll(".zl-spur.planbar").forEach(function (spur) {
+    spur.addEventListener("click", function (e) {
+      var plan = e.target.closest(".zl-bar.plan");
+      if (plan) {
+        optionen(spur.dataset.gruppe, plan.dataset.pid);
+        oeffnen(plan.dataset);
+        return;
+      }
+      if (e.target.closest("a.zl-bar[href]")) return;           // echte Kultur → Eintrag öffnen
+      var r = spur.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+      var d = new Date(von.getTime()); d.setDate(d.getDate() + Math.round(x * tage));
+      optionen(spur.dataset.gruppe, spur.dataset.pid);
+      oeffnen({ saat: iso(d) });
+    });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Bewirtschafter{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Bewirtschafter</h1></div>
+<p class="hint">Wer eine Parzelle bzw. einen Schlag in einem Jahr bewirtschaftet. Eintragen auf der Parzellenseite,
+  in der Schlageinteilung oder für mehrere Parzellen auf einmal in der Parzellenliste.
+  Ein Eintrag gilt ab dem Jahr und in den Folgejahren, bis du später etwas anderes einträgst.</p>
+<div class="card">
+  <table>
+    <thead><tr><th>Name</th><th>Kurzzeichen</th><th>Farbe</th><th>Aktiv</th><th class="num">Einträge</th><th></th></tr></thead>
+    <tbody>
+      {% for b in liste %}
+      <tr><td colspan="6" style="padding:0">
+        <form method="post" style="display:grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto; gap:8px; align-items:center; padding:6px 8px">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ b.id }}">
+          <input type="text" name="name" value="{{ b.name }}" required>
+          <input type="text" name="kurz" value="{{ b.kurz }}" maxlength="10" required>
+          <input type="color" name="farbe" value="{{ b.farbe }}">
+          <label class="inline-check"><input type="checkbox" name="aktiv" value="1" {{ 'checked' if b.aktiv }}> aktiv</label>
+          <span class="num">{{ anzahl.get(b.id, 0) }}</span>
+          <span><button type="submit" class="btn small">Speichern</button>
+            {% if not anzahl.get(b.id) %}<button type="submit" formaction="{{ url_for('bewirtschafter_loeschen', bid=b.id) }}" class="btn small ghost"
+              onclick="return confirm('Löschen?')">Löschen</button>{% endif %}</span>
+        </form></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <h2 style="margin-top:14px">Neu</h2>
+  <form method="post" style="display:grid; grid-template-columns: 2fr 1fr 1fr auto; gap:8px; align-items:center">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="text" name="name" placeholder="Name" required>
+    <input type="text" name="kurz" placeholder="Kürzel" maxlength="10" required>
+    <input type="color" name="farbe" value="#2f6fed">
+    <button type="submit" class="btn primary">Anlegen</button>
+  </form>
+</div>
+{% endblock %}

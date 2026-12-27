@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Arbeitsvorgänge{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Arbeitsvorgänge</h1>
+  <div class="form-actions">
+    {% for a in ALLE_VORGANG_ARTEN %}
+    <a href="{{ vorgang_neu_url(a) }}" class="btn small {{ 'primary' if loop.first else 'ghost' }}">Neu: {{ a }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<form method="get" class="filter-bar card" style="padding:12px 16px">
+  {% for a in ALLE_VORGANG_ARTEN %}
+  <label class="inline-check"><input type="checkbox" name="art" value="{{ a }}" {{ 'checked' if a in gewaehlt }} onchange="this.form.submit()"> {{ a }}</label>
+  {% endfor %}
+  <select name="jahr" style="width:auto" onchange="this.form.submit()">
+    <option value="">Alle Jahre</option>
+    {% for j in jahre %}<option value="{{ j }}" {{ 'selected' if jahr == j }}>{{ j }}</option>{% endfor %}
+  </select>
+  <select name="parzelle" style="width:auto;max-width:280px" onchange="this.form.submit()">
+    <option value="">Alle Parzellen</option>
+    {% for p in alle_parzellen %}<option value="{{ p.id }}" {{ 'selected' if parzelle_id == p.id }}>{{ p.anzeige }}{% if not p.ist_aktuell %} (hist.){% endif %}</option>{% endfor %}
+  </select>
+  <noscript><button type="submit" class="btn small">Anzeigen</button></noscript>
+</form>
+
+<div class="card">
+  <div class="table-scroll">
+    <table class="sortable">
+      <thead>
+        <tr><th>Datum</th><th>Art</th><th>Parzelle(n)</th><th>Kultur</th><th>Arbeit / Mittel</th><th class="num">Menge</th><th>Bemerkung</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for e in eintraege %}
+        <tr>
+          <td data-sort="{{ e.datum.isoformat() }}">{{ e.datum|datum_de }}</td>
+          <td><span class="pill {{ VORGANG_ART_FARBE.get(e.art, 'muted') }}">{{ e.art }}</span></td>
+          <td>{% for p in e.parzellen %}<a href="{{ url_for('parzelle_detail', pid=p.id) }}">{{ p.anzeige }}</a>{{ ', ' if not loop.last }}{% else %}–{% endfor %}</td>
+          <td>{{ e.kultur.name if e.kultur else '–' }}{{ (' · ' ~ e.sorte.name) if e.sorte }}</td>
+          <td>{{ e.arbeit or '–' }}</td>
+          <td class="num">{{ e.menge or '–' }}</td>
+          <td class="muted small">{{ (e.bemerkung or '')|truncate(60) }}</td>
+          <td class="actions"><a href="{{ e.url }}" class="btn small ghost">Öffnen</a></td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="8">Keine Arbeitsvorgänge für diese Auswahl.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint small" style="margin-top:8px">{{ eintraege|length }} Einträge. Düngungen und Pflanzenschutz-Behandlungen öffnen sich im bestehenden Formular (mit Lagerbuchung).</p>
+</div>
+{% endblock %}

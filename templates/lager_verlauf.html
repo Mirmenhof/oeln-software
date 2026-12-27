@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Lagerverlauf {{ artikel.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ artikel.name }}</h1>
+    <p class="hint">{{ LAGER_GRUPPEN[gruppe] }} · {% if lager_name is defined %}Lager {{ lager_name(lager) }} · {% endif %}aktueller Bestand <strong>{{ bestand|menge }} {{ einheit }}</strong></p>
+  </div>
+  <div class="form-actions no-print">
+    <a href="{{ url_for('lager_buchung_neu', art='Zugang', gruppe=gruppe, artikel_id=artikel.id) }}" class="btn primary">Zugang buchen</a>
+    <a href="{{ url_for('lager_buchung_neu', art='Korrektur', gruppe=gruppe, artikel_id=artikel.id) }}" class="btn ghost">Korrektur</a>
+    {% if gruppe == 'psm' %}<a href="{{ url_for('behandlung_neu', psm_id=artikel.id) }}" class="btn ghost">Behandlung erfassen</a>
+    {% else %}<a href="{{ url_for('duengung_neu', duengemittel_id=artikel.id) }}" class="btn ghost">Düngung erfassen</a>{% endif %}
+  </div>
+</div>
+<div class="card">
+  {% if lager_liste is defined and lager_liste()|length > 1 %}
+  <div class="form-actions no-print" style="margin-bottom:14px;" role="group" aria-label="Lager wählen">
+    {% for i, name in lager_liste() %}<a href="{{ url_for('lager_verlauf', gruppe=gruppe, artikel_id=artikel.id, lager=i or 0) }}" class="btn small {{ 'primary' if i == lager else 'ghost' }}">{{ name }}: {{ je_lager[i]|menge }} {{ einheit }}</a>{% endfor %}
+  </div>
+  {% endif %}
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Datum</th><th>Art</th><th class="num">Menge</th><th class="num">Bestand danach</th><th>Beleg / Herkunft</th><th>Erfasst von</th><th class="no-print"></th></tr></thead>
+      <tbody>
+        {% for b, laufend in zeilen %}
+        <tr>
+          <td>{{ b.datum.strftime('%d.%m.%Y') }}</td>
+          <td><span class="pill {{ 'ok' if b.art == 'Zugang' else ('low' if b.art == 'Verbrauch' else 'muted') }}">{{ b.art }}</span></td>
+          <td class="num">{% if b.art == 'Inventur' %}= {{ b.menge|menge }}{% else %}{{ '+' if b.wirkung > 0 }}{{ b.wirkung|menge }}{% endif %} {{ b.einheit or einheit }}</td>
+          <td class="num">{{ laufend|menge }}</td>
+          <td>
+            {% if b.behandlung_id %}<a href="{{ url_for('behandlung_bearbeiten', bid=b.behandlung_id) }}">Behandlung</a>
+            {% elif b.duengung_id %}<a href="{{ url_for('duengung_bearbeiten', did=b.duengung_id) }}">Düngung</a>
+            {% elif b.inventur_id %}<a href="{{ url_for('inventur_detail', iid=b.inventur_id) }}">{{ b.bemerkung }}</a>
+            {% else %}{{ b.beleg or '' }}{% if b.bemerkung %}<div class="hint small">{{ b.bemerkung }}</div>{% endif %}{% endif %}
+          </td>
+          <td class="muted">{{ b.mitarbeiter.voller_name if b.mitarbeiter else '–' }}</td>
+          <td class="actions no-print">
+            {% if not b.automatisch %}
+            <a href="{{ url_for('lager_buchung_bearbeiten', bid=b.id) }}" class="btn small ghost">Bearbeiten</a>
+            <form method="post" action="{{ url_for('lager_buchung_loeschen', bid=b.id) }}" class="inline-form" data-confirm="Buchung wirklich löschen?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn small danger-outline">Löschen</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="7">Noch keine Lagerbewegungen.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Handy einrichten{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Handy einrichten</h1><a href="{{ url_for('mobil') }}" class="btn primary">Zur Handy-Eingabe</a></div>
+<div class="card narrow">
+  {% if im_netz %}
+  <p>Das Handy muss im <strong>gleichen WLAN</strong> sein wie dieser Rechner. Dann diese Adresse öffnen oder den QR-Code scannen:</p>
+  {% for a in adressen %}
+  <p style="font-size:1.3rem"><strong>{{ a }}</strong></p>
+  <div class="qr" data-url="{{ a }}" style="background:#fff;padding:12px;display:inline-block"></div>
+  {% else %}
+  <p class="hint">Keine Netzwerkadresse gefunden (ist der Rechner im WLAN/LAN?).</p>
+  {% endfor %}
+  {% else %}
+  <p><strong>Die Software ist im Moment nur auf diesem Rechner erreichbar.</strong> Für das Handy mit
+    <code>start-handy.bat</code> starten (und einmalig die Firewall-Freigabe einrichten, siehe README).</p>
+  {% if adressen %}<p class="hint">Die Handy-Adresse wäre dann: <strong>{{ adressen[0] }}</strong></p>{% endif %}
+  {% endif %}
+  <h2 style="margin-top:14px">Auf den Startbildschirm</h2>
+  <ul>
+    <li><strong>Android (Chrome):</strong> Menü ⋮ → „Zum Startbildschirm hinzufügen“.</li>
+    <li><strong>iPhone (Safari):</strong> Teilen-Knopf → „Zum Home-Bildschirm“.</li>
+    <li>Beim Anmelden „Angemeldet bleiben“ ankreuzen, dann muss man sich 30 Tage nicht neu anmelden.</li>
+  </ul>
+  <p class="hint small">Ohne Netz: Die Eingabe bleibt auf dem Handy gespeichert und wird gesendet, sobald wieder Verbindung besteht
+    (Seite offen lassen oder später wieder öffnen). Die Funktion „Meine Position“ gibt der Browser nur über https frei – im WLAN
+    ohne https bitte die Parzelle suchen oder auf der Karte antippen.</p>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" crossorigin="anonymous"></script>
+<script>
+document.querySelectorAll(".qr").forEach(function (el) {
+  if (window.QRCode) new QRCode(el, { text: el.dataset.url, width: 220, height: 220 });
+});
+</script>
+{% endblock %}

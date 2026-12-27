@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Planung {{ jahr }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Planung Düngung und Pflanzenschutz {{ jahr }}</h1>
+  <div class="form-actions no-print">
+    <a href="{{ url_for('planung', jahr=jahr - 1) }}" class="btn ghost">‹ {{ jahr - 1 }}</a>
+    <a href="{{ url_for('planung', jahr=jahr + 1) }}" class="btn ghost">{{ jahr + 1 }} ›</a>
+    <a href="{{ url_for('planung_bedarf', jahr=jahr) }}" class="btn primary">Bedarfsliste {{ jahr }}</a>
+  </div>
+</div>
+<p class="hint">Pro Kultur planen, was gedüngt und gespritzt wird. Der Plan gilt für alle Parzellen und Schläge mit dieser Kultur im {{ jahr }} und kann je Parzelle angepasst werden. Die Planung ist kein Eintrag: Sie zählt nicht für ÖLN und Lager.</p>
+
+<div class="card">
+  <div class="table-scroll"><table>
+    <thead><tr><th>Kultur</th><th>Gruppe</th><th class="num">Parzellen</th><th class="num">Fläche</th><th>Geplant</th><th class="num">Anpassungen</th><th></th></tr></thead>
+    <tbody>
+    {% for z in zeilen %}<tr>
+      <td><a href="{{ url_for('planung_kultur', jahr=jahr, kid=z.kultur.id) }}">{{ z.kultur.name }}</a></td>
+      <td class="muted">{{ z.kultur.gruppe or '–' }}</td>
+      <td class="num">{{ z.parzellen|length }}</td>
+      <td class="num">{{ '%.2f'|format(z.flaeche) }} ha</td>
+      <td>{% if z.plan %}{{ z.plan|length }} Massnahme(n): <span class="muted">{{ z.plan|map(attribute='mittel_name')|join(', ') }}</span>{% else %}<span class="muted">noch nichts geplant</span>{% endif %}</td>
+      <td class="num">{{ z.anpassungen or '' }}</td>
+      <td class="actions"><a href="{{ url_for('planung_kultur', jahr=jahr, kid=z.kultur.id) }}" class="btn small ghost">Plan bearbeiten</a></td>
+    </tr>{% else %}<tr class="empty-row"><td colspan="7">Für {{ jahr }} sind noch keine Kulturen bekannt.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+{% if ohne %}
+<div class="card">
+  <h2>Parzellen ohne Kultur im {{ jahr }}</h2>
+  <p class="hint">Hier ist für {{ jahr }} noch keine Kultur bekannt. Sobald die Kultur auf der Parzelle oder in der Zeitlinie geplant ist, gilt der Kulturplan auch hier. Eigene Massnahmen kannst du trotzdem direkt planen.</p>
+  <ul>{% for p in ohne %}<li><a href="{{ url_for('planung_parzelle', jahr=jahr, pid=p.id) }}">{{ p.anzeige }}</a> <span class="muted">{{ '%.2f'|format(p.flaeche_ha or 0) }} ha</span></li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% endblock %}

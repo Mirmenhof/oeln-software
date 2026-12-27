@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Auswertungen {{ jahr }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Auswertungen {{ jahr }}</h1></div>
+<p class="hint">Das Jahr wählst du oben rechts. Alle Auswertungen lassen sich drucken oder im Druckdialog als PDF speichern.</p>
+<div class="parz-grid">
+  <div class="card" style="margin:0">
+    <h2>Schlagblätter</h2>
+    <p class="hint small">Alle Angaben zur Hauptkultur {{ jahr }}: Fruchtfolge mit den 6 letzten Kulturen, Bodenbearbeitung, Saat,
+      Düngung mit Nährstoffen und Bedarf, Pflanzenschutz und Ernte. Einträge zählen pro Kultur (z. B. Herbstsaat im Vorjahr).</p>
+    <div class="form-actions" style="margin:10px 0">
+      <a class="btn primary" href="{{ url_for('schlagblaetter', jahr=jahr) }}">Alle Schlagblätter {{ jahr }} ({{ parzellen|length }})</a>
+      <a class="btn ghost" href="{{ url_for('schlagblaetter', jahr=jahr, nur='mit_eintraegen') }}">nur mit Einträgen</a>
+    </div>
+    <form method="get" action="" onsubmit="if (this.pid.value) { location.href = '{{ url_for('auswertungen') }}/schlagblatt/' + this.pid.value + '?jahr={{ jahr }}'; } return false;"
+          style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
+      <select name="pid" style="max-width:340px"><option value="">– Parzelle wählen –</option>
+        {% for p in parzellen %}<option value="{{ p.id }}">{{ p.anzeige }} ({{ p.flaeche_ha|ha4 }} ha)</option>{% endfor %}</select>
+      <button type="submit" class="btn">Schlagblatt anzeigen</button>
+    </form>
+  </div>
+  <div class="card" style="margin:0">
+    <h2>Düngerliste ohne Hofdünger</h2>
+    <p class="hint small">Alle Düngungen vom 01.01. bis 31.12.{{ jahr }} ohne Gülle und Mist, mit den zusammengezählten
+      Nährstoffmengen (kg N, P₂O₅, K₂O, Mg) – je Düngung, je Dünger und gesamt.</p>
+    <div class="form-actions" style="margin-top:10px">
+      <a class="btn primary" href="{{ url_for('duengerliste_route', jahr=jahr) }}">Düngerliste {{ jahr }}</a>
+      <a class="btn ghost" href="{{ url_for('duengerliste_route', jahr=jahr, format='csv') }}">als CSV (Excel)</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

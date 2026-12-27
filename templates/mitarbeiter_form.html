@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Mitarbeiter bearbeiten' if modus == 'bearbeiten' else 'Mitarbeiter anlegen' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'Mitarbeiter bearbeiten' if modus == 'bearbeiten' else 'Mitarbeiter anlegen' }}</h1>
+</div>
+<div class="card narrow">
+  <form method="post" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fld-row">
+      <div class="fld">
+        <label for="vorname">Vorname</label>
+        <input type="text" id="vorname" name="vorname" required
+               value="{{ (mitarbeiter.vorname if mitarbeiter else vorname) or '' }}">
+      </div>
+      <div class="fld">
+        <label for="nachname">Nachname</label>
+        <input type="text" id="nachname" name="nachname" required
+               value="{{ (mitarbeiter.nachname if mitarbeiter else nachname) or '' }}">
+      </div>
+    </div>
+
+    {% if modus == 'neu' %}
+    <div class="fld">
+      <label for="benutzername">Benutzername</label>
+      <input type="text" id="benutzername" name="benutzername" required value="{{ benutzername or '' }}">
+    </div>
+    {% else %}
+    <div class="fld">
+      <label>Benutzername</label>
+      <input type="text" value="{{ mitarbeiter.benutzername }}" disabled>
+      <span class="hint small">Der Benutzername kann nach dem Anlegen nicht mehr geändert werden.</span>
+    </div>
+    {% endif %}
+
+    <div class="fld-row">
+      <div class="fld">
+        <label for="rolle">Rolle</label>
+        <select id="rolle" name="rolle">
+          {% for r in rollen %}
+          <option value="{{ r }}" {{ 'selected' if (mitarbeiter.rolle if mitarbeiter else rolle) == r }}>
+            {{ 'Admin' if r == 'admin' else 'Mitarbeiter' }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if modus == 'bearbeiten' %}
+      <div class="fld checkbox-fld">
+        <label for="aktiv"><input type="checkbox" id="aktiv" name="aktiv" {{ 'checked' if mitarbeiter.aktiv }}> Konto aktiv</label>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if lager_liste is defined %}
+    <div class="fld">
+      <label for="bewirtschafter_id">Bewirtschafter</label>
+      <select id="bewirtschafter_id" name="bewirtschafter_id">
+        <option value="">– keiner (es zählt die Parzelle) –</option>
+        {% for b in alle_bewirtschafter() %}<option value="{{ b.id }}" {{ 'selected' if mitarbeiter and mitarbeiter.bewirtschafter_id == b.id }}>{{ b.name }}</option>{% endfor %}
+      </select>
+      <span class="hint small">Behandlungen und Düngungen dieser Person werden vom Lager dieses Bewirtschafters abgebucht.</span>
+    </div>
+    {% endif %}
+
+    <div class="fld-row">
+      <div class="fld">
+        <label for="passwort">{{ 'Neues Passwort (optional)' if modus == 'bearbeiten' else 'Passwort' }}</label>
+        <input type="password" id="passwort" name="passwort" autocomplete="new-password" minlength="8" {{ 'required' if modus == 'neu' }}>
+      </div>
+      <div class="fld">
+        <label for="passwort2">Passwort wiederholen</label>
+        <input type="password" id="passwort2" name="passwort2" autocomplete="new-password" minlength="8" {{ 'required' if modus == 'neu' }}>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn primary">{{ 'Änderungen speichern' if modus == 'bearbeiten' else 'Mitarbeiter anlegen' }}</button>
+      <a href="{{ url_for('mitarbeiter_liste') }}" class="btn ghost">Abbrechen</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

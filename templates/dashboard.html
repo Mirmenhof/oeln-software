@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Übersicht{% endblock %}
+{% block content %}
+{% include "_karte_assets.html" %}
+<div class="page-head">
+  <h1>Übersicht</h1>
+  <p class="hint">Betrieb im Jahr {{ jahr }} auf einen Blick.</p>
+</div>
+
+{% if offene %}
+<div class="card" style="border-left:4px solid #e0a000">
+  <h2 style="margin-bottom:4px">⚠ {{ offene|length }} offene{{ 'r' if offene|length == 1 }} Eintr{{ 'ag' if offene|length == 1 else 'äge' }} vom Handy</h2>
+  <p class="hint small" style="margin-top:0">Beim Schnell erfassen wurde ein Mittel eingetippt, das noch nicht in den Stammdaten ist. Mittel anlegen, dann pro Parzelle «erfassen» (Formular ist vorausgefüllt) und zum Schluss «erledigt».</p>
+  {% for z in offene %}
+  <div style="padding:10px 0;{{ 'border-top:1px solid var(--border, #ddd);' if not loop.first }}">
+    <div><strong>{{ z.datum }} · {{ z.o.art }}</strong>{% if z.person %} · {{ z.person }}{% endif %}{% if z.o.flaeche_ha %} · {{ z.o.flaeche_ha }} ha{% endif %}</div>
+    <div>
+      {% for m in z.mittel %}
+        <span class="pill {{ 'muted' if not m.neu }}">{{ m.name }} · {{ m.pro_ha }}/ha</span>
+        {% if m.neu and not m.id %}
+          <a href="{{ url_for('psm_neu' if z.psm else 'duengemittel_neu', name=m.name) }}">Mittel anlegen</a>
+        {% elif m.neu %}<small class="muted">✓ angelegt</small>{% endif %}
+      {% endfor %}
+    </div>
+    {% if z.o.bemerkung %}<div class="hint small">{{ z.o.bemerkung }}</div>{% endif %}
+    <div style="margin-top:4px">
+      {% for p in z.parzellen %}
+        {% set args = {'datum': z.o.datum.isoformat(), 'parzelle_id': p.id, 'kultur_id': p.kultur_id, 'flaeche_ha': z.o.flaeche_ha or '', 'bemerkung': z.o.bemerkung or ''} %}
+        {% for m in z.mittel %}
+          {% set als_psm = z.psm and not m.duenger %}
+          {% if als_psm %}{% set _ = args.update({'psm_id': m.id or '', 'dosis_pro_ha': m.pro_ha}) %}{% else %}{% set _ = args.update({'duengemittel_id': m.id or '', 'menge_pro_ha': m.pro_ha}) %}{% endif %}
+          <a class="btn small ghost" href="{{ url_for('behandlung_neu' if als_psm else 'duengung_neu', **args) }}">{{ p.text }}{% if z.mittel|length > 1 %} · {{ m.name }}{% endif %} erfassen</a>
+        {% endfor %}
+      {% endfor %}
+      <form method="post" action="{{ url_for('mobil_offen_erledigt', oid=z.o.id) }}" style="display:inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn small primary">✓ erledigt</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if maschinen_neu %}
+<div class="card" style="border-left:4px solid #e0a000">
+  <h2 style="margin-bottom:4px">⚠ Maschine{{ 'n' if maschinen_neu|length > 1 }} nicht in den Stammdaten</h2>
+  <p class="hint small" style="margin-top:0">Beim Schnell erfassen eingetippt. Die Einträge sind gespeichert, die Maschine steht als Text dabei. Zum Anlegen klicken (Name ist vorausgefüllt).</p>
+  {% for name, eintraege in maschinen_neu %}{% set anzahl = eintraege|length %}
+  <div style="margin:6px 0">
+    <a class="btn small ghost" href="{{ url_for('maschine_neu', name=name) }}">{{ name }} anlegen</a>
+    <span class="small muted">{{ anzahl }} Eintr{{ 'ag' if anzahl == 1 else 'äge' }}:</span>
+    {% for e in eintraege %}<a class="small" href="{{ e.url }}">{{ e.datum|datum_de }} {{ e.art }}{% if e.parzelle %}, {{ e.parzelle }}{% endif %}</a>{{ ' · ' if not loop.last }}{% endfor %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if karte.features %}
+<div class="card">
+  <h2 style="margin-bottom:8px">Übersichtskarte {{ jahr }}</h2>
+  <div id="karte" class="karte gross"></div>
+  <p class="hint small" style="margin-top:6px">{{ karte.features|length }} von {{ stats.parzellen }} Parzellen haben eine Schlaggrenze. Klick auf eine Fläche öffnet die Parzelle. <a href="{{ url_for('parzellen_liste') }}">Zur Parzellenliste</a></p>
+</div>
+{% endif %}
+
+{% if karte.features %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!window.L || !window.PK) return;
+    var map = PK.karte("karte");
+    var farben = ["#ffd400", "#2fbf4a", "#ff8c00", "#00b4d8", "#e040fb", "#ff4d4d", "#8bc34a", "#4dd0e1", "#ffab40", "#b388ff"];
+    function farbe(name) {
+      if (!name) return "#cfcfcf";
+      var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 9973;
+      return farben[h % farben.length];
+    }
+    PK.zeigeParzellen(map, {{ karte|tojson }}, {
+      style: function (f) { return { color: farbe(f.properties.kultur), weight: 2, fillOpacity: 0.25 }; }
+    });
+  });
+</script>
+{% endif %}
+{% endblock %}

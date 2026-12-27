@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Parzelle teilen{% endblock %}
+{% block content %}
+{% include "_karte_assets.html" %}
+<div class="page-head">
+  <h1>Parzelle in Schläge teilen: {{ p.anzeige }}</h1>
+  <a href="{{ url_for('parzelle_detail', pid=p.id) }}" class="btn ghost">Abbrechen</a>
+</div>
+<p class="hint" style="margin-bottom:14px">Die Parzelle „{{ p.anzeige }}“ ({{ p.flaeche_ha|ha4 }} ha) wird am Teilungsdatum in <strong>Schläge</strong> geteilt:
+  Die Parzelle wird <strong>inaktiv</strong> (gültig bis zum Vortag), die Schläge sind ab dem Teilungsdatum <strong>aktiv</strong> und übernehmen Nutzungsart, Intensität, BFF, Bewirtschaftung und Kultur.
+  Bisherige Behandlungen/Düngungen bleiben bei der Parzelle. Mit „Schläge wieder zusammenführen“ wird später dieselbe Parzelle wieder aktiv.</p>
+<form method="post" class="stack-form" id="teilen-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="parz-grid">
+    <div class="stack-form">
+      <div class="card" style="margin:0">
+        <div class="fld-row">
+          <div class="fld">
+            <label for="datum">Teilungsdatum (erster Tag der Schläge) *</label>
+            <input type="date" id="datum" name="datum" required value="{{ datum }}">
+          </div>
+          <div class="fld">
+            <label for="anzahl">Anzahl Schläge</label>
+            <div style="display:flex; gap:6px">
+              <input type="number" id="anzahl" name="anzahl" min="2" max="20" value="{{ anzahl }}" style="width:90px">
+              <button type="submit" name="aktion" value="anzahl" class="btn small ghost" formnovalidate>Übernehmen</button>
+            </div>
+          </div>
+        </div>
+        <p class="summen-zeile" id="summe" style="margin-top:10px"></p>
+      </div>
+      {% for t in teile %}{% set i = loop.index0 %}
+      <div class="teil-block card" style="margin:0" data-teil="{{ i }}">
+        <div class="teil-kopf">
+          <strong><span class="farbpunkt" data-farbe="{{ i }}"></span>Schlag {{ i + 1 }}</strong>
+          <label class="inline-check"><input type="radio" name="zeichnen" value="{{ i }}" {{ 'checked' if i == 0 }}> Auf Karte zeichnen</label>
+        </div>
+        <div class="fld-row">
+          <div class="fld"><label for="name_{{ i }}">Name *</label>
+            <input type="text" id="name_{{ i }}" name="name_{{ i }}" required value="{{ t.name }}"></div>
+          <div class="fld"><label for="nummer_{{ i }}">Nummer *</label>
+            <input type="text" id="nummer_{{ i }}" name="nummer_{{ i }}" required placeholder="{{ p.nummer }}-{{ i + 1 }}" value="{{ t.nummer }}"></div>
+        </div>
+        <div class="fld-row">
+          <div class="fld"><label for="flaeche_{{ i }}">Bewirtschaftete Fläche (ha) *</label>
+            <input type="text" inputmode="decimal" id="flaeche_{{ i }}" name="flaeche_{{ i }}" class="teil-flaeche" placeholder="0.0000" value="{{ t.flaeche_ha }}"></div>
+          <div class="fld"><label>Geogr. Fläche</label><span class="teil-geo" id="geo_{{ i }}">–</span>
+            <button type="button" class="btn small ghost grenze-weg" data-teil="{{ i }}">Grenze entfernen</button></div>
+        </div>
+        <div class="fld"><label for="bemerkung_{{ i }}">Notizen</label>
+          <input type="text" id="bemerkung_{{ i }}" name="bemerkung_{{ i }}" value="{{ t.bemerkung }}"></div>
+        <input type="hidden" name="geometrie_{{ i }}" id="geometrie_{{ i }}" value="{{ t.geometrie }}">
+      </div>
+      {% endfor %}
+      <div class="form-actions">
+        <button type="submit" class="btn primary">Parzelle teilen</button>
+        <a href="{{ url_for('parzelle_detail', pid=p.id) }}" class="btn ghost">Abbrechen</a>
+      </div>
+    </div>
+    <div class="card" style="margin:0; position:sticky; top:10px">
+      <h2 style="margin-bottom:8px">Grenzen der Schläge (optional)</h2>
+      <div id="karte" class="karte gross"></div>
+      <p class="hint small" style="margin-top:6px">Weiss gestrichelt = bisherige Grenze. Teil links mit „Auf Karte zeichnen“ wählen, dann Polygon zeichnen
+        (Fangen an den Eckpunkten der bisherigen Grenze ist aktiv). Ist die Fläche eines Teils leer, wird die gezeichnete Fläche übernommen.
+        <strong>Schläge liegen immer innerhalb der Parzelle:</strong> was über die Parzellengrenze hinaus gezeichnet ist, wird beim Speichern abgeschnitten
+        (es genügt also, grob über den Rand hinaus zu zeichnen). Schläge dürfen sich nicht überlappen. Der Umriss der Parzelle bleibt unverändert.</p>
+    </div>
+  </div>
+</form>
+<script>
+  (function () {
+    var soll = {{ p.flaeche_ha }}, out = document.getElementById("summe");
+    function zahl(x) { var n = parseFloat(String(x).replace(",", ".").replace("'", "")); return isNaN(n) ? 0 : n; }
+    function summe() {
+      var s = 0; document.querySelectorAll(".teil-flaeche").forEach(function (i) { s += zahl(i.value); });
+      var diff = Math.round((s - soll) * 10000) / 10000;
+      out.textContent = "Summe der Schläge: " + s.toFixed(4) + " ha von " + soll.toFixed(4) + " ha" + (Math.abs(diff) >= 0.0001 ? " — Differenz " + (diff > 0 ? "+" : "") + diff.toFixed(4) + " ha" : " ✓");
+      out.classList.toggle("warn", Math.abs(diff) >= 0.0001);
+    }
+    document.querySelectorAll(".teil-flaeche").forEach(function (i) { i.addEventListener("input", summe); });
+    summe();
+    window.teilSumme = summe;
+  })();
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!window.L || !window.PK) return;
+    var map = PK.karte("karte");
+    PK.zeigeParzellen(map, {{ karte|tojson }}, { link: false, label: false,
+      style: function () { return { color: "#ffffff", weight: 3, dashArray: "6 6", fillOpacity: 0.05 }; } });
+    var n = {{ anzahl }}, teile = [];
+    for (var i = 0; i < n; i++) {
+      (function (i) {
+        var fl = document.getElementById("flaeche_" + i);
+        teile.push({
+          input: document.getElementById("geometrie_" + i),
+          label: function () { return document.getElementById("name_" + i).value || ("Schlag " + (i + 1)); },
+          onChange: function (ha, wert) {
+            document.getElementById("geo_" + i).textContent = wert ? PK.fmtHa(ha, 4) + " ha" : "–";
+            if (wert && !fl.value) { fl.value = PK.fmtHa(ha, 4); window.teilSumme(); }
+          }
+        });
+      })(i);
+    }
+    var ed = PK.editor(map, teile, function () {
+      var r = document.querySelector("input[name=zeichnen]:checked"); return r ? parseInt(r.value, 10) : 0;
+    });
+    document.querySelectorAll(".farbpunkt").forEach(function (s) { s.style.background = teile[+s.dataset.farbe].farbe; });
+    function markiere() {
+      var a = document.querySelector("input[name=zeichnen]:checked");
+      document.querySelectorAll(".teil-block").forEach(function (b) { b.classList.toggle("aktiv-zeichnen", a && b.dataset.teil === a.value); });
+    }
+    document.querySelectorAll("input[name=zeichnen]").forEach(function (r) { r.addEventListener("change", markiere); }); markiere();
+    document.querySelectorAll(".grenze-weg").forEach(function (b) { b.addEventListener("click", function () { ed.leeren(+b.dataset.teil); }); });
+  });
+</script>
+{% endblock %}

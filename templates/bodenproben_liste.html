@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "_klasse.html" import klasse, status_pill %}
+{% block title %}Bodenproben{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Bodenproben</h1>
+  <a href="{{ url_for('bodenprobe_neu') }}" class="btn primary">Bodenprobe erfassen</a>
+</div>
+
+<div class="stat-bar">
+  <a class="stat-chip" href="{{ url_for('bodenproben_liste', ansicht='kontrolle', nur_probleme=1) }}">
+    <span class="num" style="{{ 'color:var(--danger)' if zaehler.get('fehlt', 0) + zaehler.get('abgelaufen', 0) }}">{{ zaehler.get('fehlt', 0) + zaehler.get('abgelaufen', 0) }}</span>
+    <span class="lbl">Parzellen ohne gültige Probe</span></a>
+  <a class="stat-chip" href="{{ url_for('bodenproben_liste', ansicht='kontrolle', nur_probleme=1) }}">
+    <span class="num">{{ zaehler.get('bald', 0) }}</span><span class="lbl">bald fällig (≤ 1 Jahr)</span></a>
+  <a class="stat-chip" href="{{ url_for('bodenproben_liste', ansicht='kontrolle') }}">
+    <span class="num">{{ zaehler.get('ok', 0) }}</span><span class="lbl">mit gültiger Probe</span></a>
+  <a class="stat-chip" href="{{ url_for('bodenproben_liste', ansicht='kontrolle') }}">
+    <span class="num">{{ zaehler.get('befreit', 0) }}</span><span class="lbl">ohne Pflicht</span></a>
+</div>
+
+<div class="tab-leiste">
+  <a class="btn small {{ 'primary' if ansicht != 'kontrolle' else 'ghost' }}" href="{{ url_for('bodenproben_liste') }}">Erfasste Proben</a>
+  <a class="btn small {{ 'primary' if ansicht == 'kontrolle' else 'ghost' }}" href="{{ url_for('bodenproben_liste', ansicht='kontrolle') }}">ÖLN-Kontrolle je Parzelle</a>
+</div>
+
+{% if ansicht == 'kontrolle' %}
+<div class="card">
+  <p class="hint" style="margin-bottom:12px">Für den ÖLN braucht es auf gedüngten Flächen mindestens alle 10 Jahre eine Bodenanalyse (Ackerbau: pH, P, K, Humus).
+    Keine Pflicht für Weiden, extensiv genutzte Flächen, Streueflächen, Hecken und inaktive Parzellen. Eine Probe darf mehrere ähnliche Parzellen abdecken (max. 5 ha);
+    Parzellen unter 1 ha ohne eigene Probe erscheinen als Hinweis. Massgebend ist das Merkblatt deines Kantons.</p>
+  <form method="get" class="filter-bar">
+    <input type="hidden" name="ansicht" value="kontrolle">
+    <label class="inline-check"><input type="checkbox" name="nur_probleme" value="1" {{ 'checked' if nur_probleme }} onchange="this.form.submit()"> nur fehlende, abgelaufene und bald fällige</label>
+  </form>
+  <div class="table-scroll">
+    <table class="sortable">
+      <thead><tr><th>Parzelle</th><th>Nutzungsart</th><th class="num">Fläche</th><th>Status</th><th>Letzte Probe</th><th>Fällig</th><th></th></tr></thead>
+      <tbody>
+        {% for p, s in kontrolle %}
+        <tr>
+          <td><a href="{{ url_for('parzelle_detail', pid=p.id) }}">{{ p.anzeige }}</a></td>
+          <td>{{ p.nutzungsart or '–' }}</td>
+          <td class="num" data-sort="{{ p.flaeche_ha }}">{{ '%.2f'|format(p.flaeche_ha) }} ha</td>
+          <td data-sort="{{ ['abgelaufen','fehlt','bald','hinweis','ok','befreit'].index(s.status) }}">{{ status_pill(s) }} <span class="hint small">{{ s.text }}</span></td>
+          <td data-sort="{{ s.letzte.datum.isoformat() if s.letzte else '' }}">{% if s.letzte %}<a href="{{ url_for('bodenprobe_detail', bid=s.letzte.id) }}">{{ s.letzte.datum|datum_de }}</a>{% else %}–{% endif %}</td>
+          <td data-sort="{{ s.faellig.isoformat() if s.faellig else '' }}">{{ s.faellig|datum_de if s.faellig else '–' }}</td>
+          <td class="actions">{% if s.status in ('fehlt', 'abgelaufen', 'bald', 'hinweis') %}<a class="btn small ghost" href="{{ url_for('bodenprobe_neu', parzelle=p.id) }}">Probe erfassen</a>{% endif %}</td>
+        </tr>
+        {% else %}<tr class="empty-row"><td colspan="7">Keine Parzellen.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card">
+  <form method="get" class="filter-bar">
+    <select name="parzelle" onchange="this.form.submit()">
+      <option value="">Alle Parzellen</option>
+      {% for p in alle_parzellen %}<option value="{{ p.id }}" {{ 'selected' if parzelle_id == p.id }}>{{ p.anzeige }}</option>{% endfor %}
+    </select>
+    <select name="jahr" onchange="this.form.submit()">
+      <option value="">Alle Jahre</option>
+      {% for j in jahre %}<option value="{{ j }}" {{ 'selected' if jahr == j }}>{{ j }}</option>{% endfor %}
+    </select>
+    <select name="klasse" onchange="this.form.submit()">
+      <option value="">Alle Versorgungsklassen</option>
+      {% for k, t in VERSORGUNGSKLASSEN.items() %}<option value="{{ k }}" {{ 'selected' if klasse == k }}>P, K oder Mg in Klasse {{ k }} ({{ t }})</option>{% endfor %}
+    </select>
+  </form>
+  <div class="table-scroll">
+    <table class="sortable">
+      <thead><tr><th>Datum</th><th>Parzelle(n)</th><th>Labor / Nr.</th><th class="num">pH</th><th class="num">Humus %</th><th class="num">Ton %</th><th>P</th><th>K</th><th>Mg</th><th>Bericht</th><th></th></tr></thead>
+      <tbody>
+        {% for b in proben %}
+        <tr>
+          <td data-sort="{{ b.datum.isoformat() }}">{{ b.datum|datum_de }}</td>
+          <td>{% for q in b.parzellen %}<a href="{{ url_for('parzelle_detail', pid=q.id) }}">{{ q.anzeige }}</a>{% if not q.ist_aktuell %} <span class="pill hist">hist.</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</td>
+          <td>{{ b.labor or '–' }}{{ (' · ' ~ b.probennummer) if b.probennummer }}</td>
+          <td class="num">{{ b.ph if b.ph is not none else '–' }}</td>
+          <td class="num">{{ b.humus_prozent if b.humus_prozent is not none else '–' }}</td>
+          <td class="num">{{ b.ton_prozent if b.ton_prozent is not none else '–' }}</td>
+          <td data-sort="{{ b.p_klasse or '' }}">{{ klasse(b.p_klasse) }}</td>
+          <td data-sort="{{ b.k_klasse or '' }}">{{ klasse(b.k_klasse) }}</td>
+          <td data-sort="{{ b.mg_klasse or '' }}">{{ klasse(b.mg_klasse) }}</td>
+          <td>{% if b.bericht_datei %}<a href="{{ url_for('bodenprobe_bericht', bid=b.id) }}" target="_blank">📄</a>{% else %}–{% endif %}</td>
+          <td class="actions"><a class="btn small ghost" href="{{ url_for('bodenprobe_detail', bid=b.id) }}">Öffnen</a>
+            <a class="btn small ghost" href="{{ url_for('bodenprobe_bearbeiten', bid=b.id) }}">Bearbeiten</a></td>
+        </tr>
+        {% else %}<tr class="empty-row"><td colspan="11">Noch keine Bodenproben erfasst.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

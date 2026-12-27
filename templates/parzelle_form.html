@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Parzelle bearbeiten' if modus == 'bearbeiten' else 'Parzelle anlegen' }}{% endblock %}
+{% block content %}
+{% include "_karte_assets.html" %}
+<div class="page-head">
+  <h1>{{ ('Parzelle bearbeiten: ' ~ parzelle.anzeige) if modus == 'bearbeiten' else 'Parzelle anlegen' }}</h1>
+  {% if parzelle and not parzelle.ist_aktuell %}<span class="pill hist">{% if ist_aufgegeben(parzelle) %}Historische Version{% elif parzelle.ist_schlag %}Schlag{% else %}Version{% endif %}, gültig {{ parzelle_zeitraum(parzelle) }}</span>{% endif %}
+</div>
+<form method="post" class="stack-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="parz-grid">
+    <div class="card" style="margin:0">
+      <div class="stack-form">
+        {% set zeige_gueltig_von = (modus == 'neu') or von_editierbar %}
+        {% set von_text = (parzelle_zeitraum(parzelle) ~ ' (durch ' ~ parzelle.entstehung ~ ' festgelegt)') if parzelle and not zeige_gueltig_von else '' %}
+        {% include "_parzelle_felder.html" %}
+        <div class="form-actions">
+          <button type="submit" class="btn primary">{{ 'Änderungen speichern' if modus == 'bearbeiten' else 'Parzelle anlegen' }}</button>
+          <a href="{{ url_for('parzelle_detail', pid=parzelle.id) if parzelle else url_for('parzellen_liste') }}" class="btn ghost">Abbrechen</a>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="margin:0">
+      <h2 style="margin-bottom:8px">Schlaggrenze</h2>
+      {% include "_parzelle_karte_editor.html" %}
+    </div>
+  </div>
+</form>
+{% if parzelle %}<div style="margin-top:18px">{% set p = parzelle %}{% include "_parzelle_historie.html" %}</div>{% endif %}
+{% endblock %}

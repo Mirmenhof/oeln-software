@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Maschine bearbeiten' if modus == 'bearbeiten' else 'Maschine anlegen' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'Maschine bearbeiten' if modus == 'bearbeiten' else 'Maschine anlegen' }}</h1>
+</div>
+<div class="card narrow">
+  <form method="post" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fld">
+      <label for="name">Bezeichnung</label>
+      <input type="text" id="name" name="name" required placeholder="z. B. Kreiselegge"
+             value="{{ werte.name or '' }}">
+    </div>
+    <div class="fld-row">
+      <div class="fld">
+        <label for="typ">Typ</label>
+        <select id="typ" name="typ">
+          <option value="">– keine Angabe –</option>
+          {% for t in typen %}
+          <option value="{{ t }}" {{ 'selected' if werte.typ == t }}>{{ t }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="fld">
+        <label for="kosten_pro_stunde">Kosten (CHF/h)</label>
+        <input type="number" id="kosten_pro_stunde" name="kosten_pro_stunde" step="0.01" min="0"
+               placeholder="z. B. 45.00" value="{{ werte.kosten_pro_stunde or '' }}">
+      </div>
+    </div>
+    <div class="fld">
+      <span class="m-lbl" style="font-weight:600">Bringt diese Maschine auch etwas aus?</span>
+      <label style="display:flex; gap:8px; align-items:center"><input type="checkbox" name="fuer_duengung" value="1" {{ 'checked' if werte.fuer_duengung }}> Düngung (z. B. Sämaschine mit Düngerstreuer)</label>
+      <label style="display:flex; gap:8px; align-items:center"><input type="checkbox" name="fuer_psm" value="1" {{ 'checked' if werte.fuer_psm }}> Pflanzenschutz (z. B. Hackgerät mit Bandspritze)</label>
+      <p class="hint small" style="margin:0">Wählst du die Maschine beim Schnell erfassen, erscheinen die Felder für Dünger bzw. Pflanzenschutzmittel.</p>
+    </div>
+    <div class="fld">
+      <label for="bemerkung">Bemerkung</label>
+      <textarea id="bemerkung" name="bemerkung" rows="3">{{ werte.bemerkung or '' }}</textarea>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn primary">{{ 'Änderungen speichern' if modus == 'bearbeiten' else 'Maschine anlegen' }}</button>
+      <a href="{{ url_for('maschinen_liste') }}" class="btn ghost">Abbrechen</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% block title %}Parzelle {{ p.anzeige }}{% endblock %}
+{% block content %}
+{% include "_karte_assets.html" %}
+<div class="page-head">
+  <h1>{{ p.anzeige }} {% set st = status_im_jahr(p, bjahr()) %}<span class="pill {{ st[1] }}">{{ st[0] }}</span>
+    {% if p.ist_schlag %}<span class="pill muted">Schlag</span>{% endif %}
+    {% if not bewirtschaftet(p, bjahr()) %}{% set nb = nicht_bewirtschaftet(p, bjahr()) %}<span class="pill muted" title="Aktiv = wird bewirtschaftet">{{ (nb.grund ~ ' ' ~ bjahr()) if nb else 'nicht bewirtschaftet' }}</span>{% endif %}</h1>
+  <div class="form-actions">
+    <a href="{{ url_for('parzelle_bearbeiten', pid=p.id) }}" class="btn primary">Bearbeiten</a>
+    <a href="{{ url_for('schlagblatt', pid=p.id, jahr=bjahr()) }}" class="btn ghost">Schlagblatt {{ bjahr() }}</a>
+    <a href="{{ url_for('bodenprobe_neu', parzelle=p.id) }}" class="btn ghost">Bodenprobe erfassen</a>
+    {% if stammparzelle(p).nutzungsart == 'Ackerfläche' %}<a href="{{ url_for('zeitlinie', parzelle=stammparzelle(p).id) }}" class="btn ghost">Zeitlinie</a>{% endif %}
+    {% if p.ist_aktuell %}
+    <a href="{{ url_for('parzelle_teilen_route', pid=p.id) }}" class="btn ghost">In Schläge teilen …</a>
+    <a href="{{ url_for('parzellen_zusammenlegen_route', ids=p.id) }}" class="btn ghost">Zusammenlegen …</a>
+    {% endif %}
+    {% if zusammenfuehrbar %}
+    <a href="{{ url_for('schlaege_zusammenfuehren_route', pid=p.id) }}" class="btn ghost">Schläge wieder zusammenführen …</a>
+    {% elif rueckgaengig %}
+    <a href="{{ url_for('schlaege_zusammenfuehren_route', pid=rueckgaengig[0].id) }}" class="btn ghost"
+       title="Die Schläge von {{ rueckgaengig[0].anzeige }} wieder zur ursprünglichen Parzelle zusammenführen — sie wird wieder aktiv">Schläge wieder zusammenführen …</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if hauptparzelle %}
+<p class="hint" style="margin:-6px 0 14px">↑ gehört zu Parzelle
+  <a href="{{ url_for('parzelle_detail', pid=hauptparzelle.id) }}"><strong>{{ hauptparzelle.anzeige }}</strong></a></p>
+{% endif %}
+
+{% set bj = bjahr() %}{% set kz = jahreskennzahlen(p, bj) %}
+<div class="card" id="jahr">
+  <h2 style="margin-bottom:8px">Bewirtschaftungsjahr {{ bj }}</h2>
+  {% if not kz.gueltig %}<p class="hint">Diese Parzellen-Version ist {{ bj }} nicht gültig (gültig {{ parzelle_zeitraum(p) }}).</p>{% endif %}
+  {% set nb = nicht_bewirtschaftet(p, bj) %}
+  {% if nb %}<p class="hint"><strong>{{ bj }} nicht selbst bewirtschaftet:</strong> {{ nb.grund }} – zählt {{ bj }} nicht zur Betriebsfläche.</p>{% endif %}
+  {% if current_user.is_admin and kz.gueltig %}
+  <form method="post" action="{{ url_for('parzelle_bewirtschaftung_jahr', pid=p.id, jahr=bj) }}" style="display:flex; gap:6px; align-items:center; margin-bottom:8px; flex-wrap:wrap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="inline-check"><input type="checkbox" name="nicht_bewirtschaftet" value="1" {{ 'checked' if nb }}> {{ bj }} nicht selbst bewirtschaftet</label>
+    <input type="text" name="grund" value="{{ nb.grund if nb else '' }}" placeholder="z. B. abgetauscht gegen Parzelle 12" style="max-width:260px">
+    {% set kj0 = kultur_des_jahres(p, bj) %}
+    <select name="kultur_id" style="max-width:220px" title="Kultur (Bewirtschaftung durch Dritte) – zählt nur für die Fruchtfolge">
+      <option value="">– Kultur (Dritte) –</option>
+      {% for k in alle_kulturen() %}<option value="{{ k.id }}" {{ 'selected' if nb and kj0 and kj0.kultur_id == k.id }}>{{ k.name }}</option>{% endfor %}</select>
+    <input type="text" name="durch" value="{{ kj0.durch if nb and kj0 and kj0.durch else '' }}" placeholder="bewirtschaftet durch (optional)" style="max-width:200px">
+    <button type="submit" class="btn small ghost">Speichern</button>
+  </form>
+  {% endif %}
+  <div class="kennzahlen">
+    <div><span class="lbl">Fläche (diese Version)</span>{{ p.flaeche_ha|ha4 }} ha</div>
+    {% set bwq = bewirtschafter_im_jahr(p, bj) %}
+    <div><span class="lbl">Bewirtschafter {{ bj }}</span>
+      {% if bwq[0] %}<span class="bw-kurz" style="--bw:{{ bwq[0].farbe }}">{{ bwq[0].kurz }}</span> <strong>{{ bwq[0].name }}</strong>{% else %}<span class="muted">–</span>{% endif %}
+      {% if bwq[1] %}<br><small class="muted">{{ bwq[1] }}</small>{% endif %}
+      {% if current_user.is_admin and kz.gueltig %}
+      <form method="post" action="{{ url_for('parzelle_bewirtschafter', pid=p.id, jahr=bj) }}" style="margin-top:6px; display:flex; gap:6px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% set eigen = (p.bewirtschafter_jahre|selectattr('jahr', 'equalto', bj)|list) %}
+        <select name="bewirtschafter_id" style="max-width:200px"><option value="">{{ '– wie Parzelle –' if p.ist_schlag else '– wie Vorjahr –' }}</option>
+          {% for b in alle_bewirtschafter() %}{% if b.aktiv or (eigen and eigen[0].bewirtschafter_id == b.id) %}<option value="{{ b.id }}" {{ 'selected' if eigen and eigen[0].bewirtschafter_id == b.id }}>{{ b.name }}</option>{% endif %}{% endfor %}</select>
+        <button type="submit" class="btn small ghost">ab {{ bj }} speichern</button>
+      </form>{% endif %}
+    </div>
+    {% set kt = kultur_text(p, bj) %}{% set kj = kultur_des_jahres(p, bj) %}
+    <div><span class="lbl">Kultur {{ bj }}{% if kt.fremd %} (Bewirtschaftung durch Dritte){% endif %}</span>
+      {% if kt.haupt %}<strong>{{ kt.haupt }}</strong>{% if kt.fremd %} <span class="pill muted" title="zählt nur für die Fruchtfolge, nicht für Flächen/ÖLN">{{ kt.grund }}</span>{% endif %}<br><small class="muted">Quelle: {{ kt.quelle }}</small>{% else %}<span class="muted">–</span>{% endif %}
+      {% if kt.fremd and not kt.haupt and kt.vorschlag %}
+      <div class="vorschlag" style="margin-top:4px">Vorschlag: <strong>{{ kt.vorschlag.name }}</strong> <small class="muted">({{ kt.vorschlag_quelle }})</small>
+        {% if current_user.is_admin %}
+        <form method="post" action="{{ url_for('parzelle_kultur_jahr', pid=p.id, jahr=bj) }}" style="display:inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="kultur_id" value="{{ kt.vorschlag.id }}">
+          <input type="hidden" name="vorschlag_quelle" value="{{ kt.vorschlag_quelle }}">
+          <button type="submit" class="btn small">Bestätigen</button>
+        </form>{% endif %}
+      </div>
+      {% endif %}
+      {% if current_user.is_admin and kz.gueltig and not ist_dauerkultur(p) %}
+      <form method="post" action="{{ url_for('parzelle_kultur_jahr', pid=p.id, jahr=bj) }}" style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <select name="kultur_id" style="max-width:220px"><option value="">– keine gespeichert –</option>
+          {% for k in alle_kulturen() %}<option value="{{ k.id }}" {{ 'selected' if kj and kj.kultur_id == k.id }}>{{ k.name }}</option>{% endfor %}</select>
+        {% if kt.fremd %}<input type="text" name="durch" value="{{ kj.durch if kj and kj.durch else '' }}" placeholder="bewirtschaftet durch (optional)" style="max-width:200px">{% endif %}
+        <button type="submit" class="btn small ghost">Kultur {{ bj }} speichern</button>
+      </form>
+      {% if kt.fremd %}<small class="muted">Kultur des anderen Bewirtschafters: zählt für die Fruchtfolge, nicht für Fläche, ÖLN und Düngebilanz.</small>
+      {% endif %}
+      {% elif ist_dauerkultur(p) %}<br><small class="muted">Dauerkultur – ändern über „Bearbeiten“ (gilt für alle Jahre).</small>{% endif %}
+    </div>
+    <div><span class="lbl">Zwischenkultur</span>
+      {% for k in kz.zwischen %}{{ k.kultur.name }} <small class="muted">ab {{ k.von|datum_de if k.von else '?' }}</small>{% if not loop.last %}<br>{% endif %}
+      {% else %}<span class="muted">–</span>{% endfor %}</div>
+    <div><span class="lbl">Düngung ({{ kz.duengungen }}×), kg/ha</span>
+      {% if kz.duengungen %}N {{ '%.0f'|format(kz.naehrstoffe_ha.nges or 0) }} · P₂O₅ {{ '%.0f'|format(kz.naehrstoffe_ha.p2o5 or 0) }} · K₂O {{ '%.0f'|format(kz.naehrstoffe_ha.k2o or 0) }}
+        {% if kz.naehrstoffe_unbekannt %}<br><small class="muted">{{ kz.naehrstoffe_unbekannt }} Düngung(en) ohne berechenbaren Gehalt</small>{% endif %}
+      {% else %}<span class="muted">keine</span>{% endif %}</div>
+    <div><span class="lbl">Pflanzenschutz</span>{{ kz.behandlungen }} Behandlung{{ 'en' if kz.behandlungen != 1 }}</div>
+    <div><span class="lbl">Ernte / Ertrag</span>
+      {% for e in kz.ernten %}{{ e.datum|datum_de }}{% if e.menge %}: {{ e.menge }}{% endif %}{% if e.kultur %} <small class="muted">({{ e.kultur.name }})</small>{% endif %}{% if not loop.last %}<br>{% endif %}
+      {% else %}<span class="muted">keine erfasst</span>{% endfor %}</div>
+    <div><span class="lbl">Bodenprobe (gültig {{ bj }})</span>
+      {% if kz.bodenprobe %}<a href="{{ url_for('bodenprobe_detail', bid=kz.bodenprobe.id) }}">{{ kz.bodenprobe.datum|datum_de }}</a>{% if kz.bodenprobe.ph %} · pH {{ kz.bodenprobe.ph }}{% endif %}
+      {% else %}<span class="muted">keine</span>{% endif %}
+      {% set bst = bodenprobe_status(p) %}{% if bst.status == 'befreit' %}<br><span class="pill muted" title="Für den ÖLN ist auf dieser Parzelle keine Bodenprobe nötig">keine Bodenprobe nötig</span> <small class="muted">{{ bst.text[15:-1] if bst.text.startswith('keine Pflicht (') else bst.text }}</small>{% endif %}</div>
+  </div>
+</div>
+
+{% set stamm = stammparzelle(p) %}{% set ein = einteilung_im_jahr(stamm, bj) %}
+{# Auf einem Schlag keine Einteilung zeigen (Wunsch 13.12.2026) – die steht bei der Parzelle #}
+{% if stamm.id == p.id %}
+<div class="card" id="einteilung">
+  <h2 style="margin-bottom:8px">Schlageinteilung {{ bj }}{% if stamm.id != p.id %} <small class="muted">von <a href="{{ url_for('parzelle_detail', pid=stamm.id) }}#einteilung">{{ stamm.anzeige }}</a></small>{% endif %}</h2>
+  {% if ein is none %}<p><strong>ungeteilt</strong> – {{ stamm.anzeige }} ({{ stamm.flaeche_ha|ha4 }} ha) ist {{ bj }} ein Schlag.</p>
+  {% elif ein %}
+  {% set teil_ab = ein|map(attribute='gueltig_von')|select|min if ein|map(attribute='gueltig_von')|select|list else none %}
+  {% if teil_ab and teil_ab.year == bj and teil_ab.month > 1 %}
+  {# Wunsch 14.12.2026: Hinweis, wenn die Hauptkultur des Jahres noch auf der ungeteilten Parzelle stand #}
+  <p class="hint" style="margin:0 0 8px">Die Teilung gilt erst ab <strong>{{ teil_ab|datum_de }}</strong>{% if ein[0].gueltig_bis is none or ein[0].gueltig_bis.year > bj %} (Einteilung {{ teil_ab.year + 1 }}){% endif %}.
+    {% set hk = kz.haupt if stamm.id == p.id else [] %}
+    {% if hk %}Die Hauptkultur {{ bj }} – {% for k in hk %}<strong>{{ k.kultur.name }}</strong>{% if k.sorte %} {{ k.sorte.name }}{% endif %}{% if k.von %}, {{ k.von|datum_de }}{% endif %}{% if k.bis %} – {{ k.bis|datum_de }}{% endif %}{{ ', ' if not loop.last }}{% endfor %} –
+      stand noch auf der ungeteilten Parzelle {{ stamm.anzeige }} ({{ stamm.flaeche_ha|ha4 }} ha).
+    {% else %}Bis dahin war {{ stamm.anzeige }} ({{ stamm.flaeche_ha|ha4 }} ha) ungeteilt.{% endif %}</p>
+  {% endif %}
+  <div class="table-scroll"><table class="table">
+    <thead><tr><th>Nr.</th><th>Schlag</th><th class="num">Fläche</th><th>Kultur {{ bj }}</th><th>Kulturstart</th><th>gültig</th><th></th></tr></thead>
+    <tbody>{% for s in ein %}{% set kt = kultur_text(s, bj) %}
+      <tr{% if s.id == p.id %} class="ausgewaehlt"{% endif %}><td>{{ s.nummer }}</td><td><a href="{{ url_for('parzelle_detail', pid=s.id) }}">{{ s.name }}</a></td>
+        <td class="num">{{ s.flaeche_ha|ha4 }} ha</td><td>{{ kt.haupt or '–' }}{% if kt.fremd %} <small class="muted" title="Bewirtschaftung durch Dritte – zählt nur für die Fruchtfolge">(Dritte)</small>{% if not kt.haupt and kt.vorschlag %} <small class="muted" title="{{ kt.vorschlag_quelle }} – auf der Parzellenseite bestätigen">Vorschlag: {{ kt.vorschlag.name }}?</small>{% endif %}{% endif %}{% if kt.zwischen %} <small class="muted">+ {{ kt.zwischen }}</small>{% endif %}</td>
+        <td>{{ kt.saat|datum_de if kt.saat else '–' }}</td>
+        <td><small class="muted">{{ parzelle_zeitraum(s) }}</small></td>
+        <td class="actions"><a href="{{ url_for('parzelle_bearbeiten', pid=s.id) }}" class="btn small ghost">Bearbeiten</a></td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><td></td><td><strong>Total</strong></td><td class="num"><strong>{{ (ein|sum(attribute='flaeche_ha'))|ha4 }} ha</strong></td><td colspan="4"></td></tr></tfoot>
+  </table></div>
+  {% set summe_s = ein|sum(attribute='flaeche_ha') %}
+  {% if (summe_s - stamm.flaeche_ha)|abs > 0.0001 %}<p class="warn-text small">Die Schläge ergeben zusammen {{ summe_s|ha4 }} ha, die Parzelle hat {{ stamm.flaeche_ha|ha4 }} ha
+    (Differenz {{ '%+.4f'|format(summe_s - stamm.flaeche_ha) }} ha) – bitte unter „Einteilung für {{ bj }} ändern“ anpassen.</p>{% endif %}
+  {% else %}<p class="muted">{{ stamm.anzeige }} gibt es {{ bj }} nicht.</p>{% endif %}
+  {% set jahre_ein = [] %}{% for j in bjahre() if j >= 2020 %}{% set e = einteilung_im_jahr(stamm, j) %}{% set _ = jahre_ein.append((j, e)) %}{% endfor %}
+  <p class="hint small">Jahre: {% for j, e in jahre_ein %}<span class="{{ 'jahr-markiert' if j == bj }}">{{ j }}: {% if e is none %}ungeteilt{% elif e %}{{ e|length }} Schläge{% else %}–{% endif %}</span>{{ ' · ' if not loop.last }}{% endfor %}</p>
+  <div class="form-actions"><a class="btn small" href="{{ url_for('parzelle_einteilung', pid=stamm.id, jahr=bj) }}">Einteilung für {{ bj }} ändern …</a></div>
+</div>
+{% endif %}
+
+{# Die Schläge des Jahres stehen in der Schlageinteilung oben (früher doppelt, 13.12.2026) #}
+
+<div class="parz-grid">
+  <div class="card" style="margin:0">
+    <h2 style="margin-bottom:10px">Angaben</h2>
+    <dl class="attr-grid">
+      <dt>Name</dt><dd>{{ p.name }}</dd>
+      <dt>Nummer</dt><dd>{{ p.nummer or '–' }}</dd>
+      <dt>Aktiv</dt><dd>{{ 'ja' if p.aktiv else 'nein' }}</dd>
+      <dt>Nutzungsart</dt><dd>{{ p.nutzungsart or '–' }}</dd>
+      <dt>Bewirtsch. Fläche</dt><dd>{{ p.flaeche_ha|ha4 }} ha</dd>
+      <dt>Geogr. Fläche</dt><dd>{{ p.geo_flaeche_ha|ha4 }}{{ ' ha' if p.geo_flaeche_ha is not none }}{% if p.geometrie %} <span class="muted">(aus Schlaggrenze)</span>{% endif %}</dd>
+      <dt>Intensität</dt><dd>{{ p.intensitaet or 'Keine Angabe' }}</dd>
+      <dt>BFF</dt><dd>{{ p.bff or 'Keine Angabe' }}</dd>
+      <dt>Bewirtschaftung</dt><dd>{{ p.bewirtschaftung or '–' }}</dd>
+      {% set akt = kultur_text(p, heute.year) %}
+      {% set ein_heute = einteilung_im_jahr(p, heute.year) if not akt.haupt and not p.ist_schlag else none %}
+      <dt>Aktuelle Kultur</dt><dd>{% if akt.haupt %}{{ akt.haupt }} <small class="muted">({{ heute.year }}, {{ akt.quelle }})</small>
+        {% elif ein_heute %}<small class="muted">{{ heute.year }} in Schläge geteilt:</small>{% for s in ein_heute %}<br><a href="{{ url_for('parzelle_detail', pid=s.id) }}">{{ s.nummer }}</a> {{ kultur_text(s, heute.year).haupt or '–' }}{% endfor %}
+        {% else %}{{ p.aktuelle_kultur.name if p.aktuelle_kultur else '–' }}{% endif %}</dd>
+      <dt>Kulturstart</dt><dd>{{ akt.saat|datum_de if akt.saat else (p.kultur_start|datum_de if p.kultur_start else '–') }}</dd>
+      <dt>Notizen</dt><dd style="white-space:pre-line">{{ p.bemerkung or '–' }}</dd>
+    </dl>
+  </div>
+  <div class="card" style="margin:0">
+    <h2 style="margin-bottom:8px">Schlaggrenze</h2>
+    {% if karte.features %}<div id="karte" class="karte klein"></div>
+    {% if not p.geometrie %}<p class="hint small">Die Parzelle selbst hat keinen Umriss; gezeigt werden ihre Schläge.</p>{% endif %}
+    {% set ui = umriss_info(p) %}
+    {% if ui %}
+    <div class="umriss-info">
+      {% if ui.manuell %}
+        <form method="post" action="{{ url_for('parzelle_umriss_aus_kanton', pid=p.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <span class="hint small"><strong>Umriss fest</strong> – ändert sich nicht automatisch (Kantonsflächen dienen nur dem Vergleich).</span>
+          <a class="btn small ghost" href="{{ url_for('parzelle_bearbeiten', pid=p.id) }}"
+             onclick="return confirm('Der Umriss ist festgelegt. Wirklich bearbeiten? (Im Formular „Umriss bearbeiten“ klicken.)')">Umriss bearbeiten</a>
+          {% if current_user.is_admin and ui.flaechen %}<button type="submit" class="btn small ghost"
+            onclick="return confirm('Den festen Umriss ersetzen und aus den {{ ui.flaechen }} Kantonsflächen neu bilden?')">Umriss aus Kantonsflächen neu bilden</button>{% endif %}
+        </form>
+      {% elif ui.teile > 1 %}
+        <p class="hint small">Der Umriss aus {{ ui.flaechen }} Kantonsflächen besteht aus <strong>{{ ui.teile }} getrennten Teilen</strong>
+          (bis {{ '%.1f'|format(ui.abstand) }} m auseinander).</p>
+        {% if ui.verschmelzbar and current_user.is_admin %}
+        <form method="post" action="{{ url_for('parzelle_umriss_verschmelzen', pid=p.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn small primary">Teilflächen zu einer Fläche verschmelzen</button>
+          <span class="hint small">Schliesst Spalten bis {{ ui.max_m }} m (z. B. Weg zwischen den Teilen) – die Fläche der Parzelle bleibt unverändert.</span>
+        </form>
+        {% elif not ui.verschmelzbar %}
+        <p class="hint small">Die Teile liegen weiter als {{ ui.max_m }} m auseinander und bleiben getrennte Teile derselben Parzelle.</p>
+        {% endif %}
+      {% elif ui.verschmolzen %}
+        <form method="post" action="{{ url_for('parzelle_umriss_verschmelzen', pid=p.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="aufheben" value="1">
+          <span class="hint small">Aus {{ ui.flaechen }} Kantonsflächen zu einer Fläche verschmolzen.</span>
+          {% if current_user.is_admin %}<button type="submit" class="btn small ghost">Verschmelzen aufheben</button>{% endif %}
+        </form>
+      {% elif ui.flaechen > 1 %}
+        <p class="hint small">Ein Umriss aus {{ ui.flaechen }} Kantonsflächen.</p>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% else %}<p class="hint">Noch keine Schlaggrenze gezeichnet — <a href="{{ url_for('parzelle_bearbeiten', pid=p.id) }}">jetzt auf der Karte zeichnen</a>.</p>{% endif %}
+  </div>
+</div>
+
+<div style="margin-top:18px">{% include "_parzelle_historie.html" %}</div>
+
+{# Bodenproben-Abschnitt weggelassen (Wunsch 17.12.2026); gültige Probe steht oben in der Übersicht #}
+
+{% set alle_jahre = request.args.get('vorgaenge') == 'alle' %}
+{% set t = tabellen_fuer_parzelle(p, none if alle_jahre else bj) %}
+<div class="card" id="arbeitsvorgaenge">
+  <div class="page-head" style="margin-bottom:6px">
+    <h2>Einträge {% if alle_jahre %}alle Jahre{% else %}{{ bj }} <small class="muted" title="Einträge der Kultur {{ bj }}: ab Ernte der Vorkultur bis vor die nächste Kultur">({{ t.von|datum_de }} – {{ t.bis|datum_de }})</small>{% endif %}</h2>
+    <div class="form-actions">
+      {% for art in ALLE_VORGANG_ARTEN %}<a class="btn small ghost" href="{{ vorgang_neu_url(art) }}{{ ('?parzelle=' ~ p.id) if art not in ('Düngung', 'Pflanzenschutz') }}">+ {{ art }}</a>{% endfor %}
+    </div>
+  </div>
+  <p class="hint small">Chronologisch (älteste zuerst), inklusive Einträge auf früheren Versionen und Schlägen dieser Parzelle.
+    {% if alle_jahre %}<a href="{{ url_for('parzelle_detail', pid=p.id) }}#arbeitsvorgaenge">nur {{ bj }}</a>{% else %}<a href="{{ url_for('parzelle_detail', pid=p.id, vorgaenge='alle') }}#arbeitsvorgaenge">alle Jahre anzeigen</a>{% endif %}</p>
+  {% set bilanz = none if alle_jahre else duengebedarf(p, bj) %}
+  {% include "_eintrag_tabellen.html" %}
+</div>
+
+{% if current_user.is_admin %}
+<div class="card">
+  <h2>Verwaltung</h2>
+  <div class="form-actions" style="margin-top:10px">
+    {% if p.entstehung in ('Teilung', 'Zusammenlegung') %}
+    <form method="post" action="{{ url_for('parzelle_stornieren', pid=p.id) }}" class="inline-form"
+          data-confirm="{{ p.entstehung }} wirklich stornieren? Die daraus entstandenen Parzellen werden gelöscht und die ursprüngliche(n) wieder aktuell. Nur möglich, solange keine Behandlungen/Düngungen daran hängen.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn small danger-outline">{{ p.entstehung }} stornieren (Irrtum)</button>
+    </form>
+    {% endif %}
+    {% if p.ist_aktuell and p.unterbrueche %}
+    <form method="post" action="{{ url_for('zusammenfuehrung_stornieren_route', pid=p.id) }}" class="inline-form"
+          data-confirm="Letzte Zusammenführung der Schläge wirklich stornieren? Die Schläge werden wieder aktiv, die Parzelle ruht wieder. Nur möglich, solange seither keine Einträge an der Parzelle hängen.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn small danger-outline">Zusammenführung stornieren (Irrtum)</button>
+    </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('parzelle_loeschen', pid=p.id) }}" class="inline-form" data-confirm="Parzelle „{{ p.anzeige }}“ wirklich löschen?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn small danger-outline">Parzelle löschen</button>
+    </form>
+  </div>
+  <p class="hint small" style="margin-top:8px">Löschen ist nur für Parzellen ohne Einträge und ohne Teilung/Zusammenlegung möglich. Für eine nicht mehr bewirtschaftete Parzelle besser „Aktiv“ ausschalten.</p>
+</div>
+{% endif %}
+
+{% if karte.features %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!window.L || !window.PK) return;
+    var map = PK.karte("karte");
+    PK.zeigeParzellen(map, {{ nachbarn|tojson }}, { fit: false });
+    var eigeneId = {{ p.id }};
+    PK.zeigeParzellen(map, {{ karte|tojson }}, { link: true, style: function (f) {
+      return f.properties.id === eigeneId ? { color: "#ff3b30", weight: 3, fillOpacity: 0.2 }
+                                           : { color: "#00b4d8", weight: 3, fillOpacity: 0.2 }; } });
+  });
+</script>
+{% endif %}
+{% endblock %}

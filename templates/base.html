@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Aufzeichnungssoftware{% endblock %} · Hof</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  {% if current_user.is_authenticated %}
+  <header class="app-header">
+    <div class="app-header-inner">
+      <a class="brand" href="{{ url_for('dashboard') }}">
+        <span class="brand-mark">🌾</span>
+        <span>Aufzeichnungssoftware</span>
+      </a>
+      {#- Hauptmenü: 4 Bereiche, jeder mit Unterpunkten (Dropdown + Unterleiste beim aktiven Bereich) -#}
+      {%- set ep = request.endpoint or '' -%}
+      {%- set menue = [
+        ('uebersicht', 'Übersicht', [
+          ('dashboard', 'Startseite', ['dashboard']),
+          ('parzellen_liste', 'Parzellen', ['parzelle', 'einteilung', 'schlaege', 'zusammenf', 'kantonsfl']),
+          ('zeitlinie', 'Zeitlinie', ['zeitlinie']),
+        ]),
+        ('auswertungen', 'Auswertungen', [
+          ('auswertungen', 'Alle Auswertungen', ['auswertungen']),
+          ('schlagblaetter', 'Schlagblätter', ['schlagbl']),
+          ('duengerliste_route', 'Düngerliste', ['duengerliste']),
+          ('arbeitsvorgaenge_liste', 'Arbeitsvorgänge', ['arbeitsvorg']),
+          ('behandlung_liste', 'Behandlungen', ['behandlung']),
+          ('duengung_liste', 'Düngungen', ['duengung']),
+          ('bodenproben_liste', 'Bodenproben', ['bodenprobe']),
+        ]),
+        ('erfassen', 'Erfassen', [
+          ('mobil', '📱 Schnell erfassen', ['mobil']),
+          ('planung', 'Planung', ['planung']),
+          ('lager_uebersicht', 'Lager & Inventur', ['lager', 'inventur']),
+        ]),
+        ('stammdaten', 'Stammdaten', [
+          ('kulturen_liste', 'Kulturen', ['kultur']),
+          ('maschinen_liste', 'Maschinen', ['maschine']),
+          ('duengemittel_liste', 'Düngemittel', ['duengemittel']),
+          ('psm_liste', 'Pflanzenschutzmittel', ['psm']),
+        ] + ([
+          ('bewirtschafter_liste', 'Bewirtschafter', ['bewirtschafter']),
+          ('mitarbeiter_liste', 'Mitarbeiter', ['mitarbeiter']),
+        ] + ([('sicherung', 'Sicherung', ['sicherung'])] if sicherung_warnung is defined else [])
+          if current_user.is_admin else [])),
+      ] -%}
+      {%- macro ist_aktiv(praefixe) -%}{%- for pr in praefixe if ep.startswith(pr) -%}1{%- endfor -%}{%- endmacro -%}
+      {%- set ns = namespace(bereich=None) -%}
+      {%- for key, titel, punkte in menue -%}{%- for e, t, pr in punkte -%}
+        {%- if ns.bereich is none and ist_aktiv(pr) -%}{%- set ns.bereich = key -%}{%- endif -%}
+      {%- endfor -%}{%- endfor -%}
+      <nav class="main-nav" aria-label="Hauptmenü">
+        {% for key, titel, punkte in menue %}
+        <div class="nav-gruppe{{ ' active' if ns.bereich == key }}">
+          <a href="{{ url_for(punkte[0][0]) }}" class="nav-haupt{{ ' active' if ns.bereich == key }}" aria-haspopup="true">{{ titel }} <span class="nav-pfeil" aria-hidden="true">▾</span></a>
+          <div class="nav-dropdown" role="menu">
+            {% for e, t, pr in punkte %}
+            <a href="{{ url_for(e) }}" role="menuitem" class="{{ 'active' if ist_aktiv(pr) }}">{{ t }}</a>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </nav>
+      {% set bj = bjahr() %}{% set bjs = bjahre() %}
+      <form method="post" action="{{ url_for('jahr_waehlen') }}" class="jahr-wahl" title="Bewirtschaftungsjahr: Parzellen, Kulturen und Listen zeigen den Stand in diesem Jahr">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <span class="jahr-label">Jahr</span>
+        <button type="submit" name="schritt" value="-1" class="btn small ghost" {{ 'disabled' if bj - 1 < bjs[0] }} aria-label="Vorjahr">‹</button>
+        <select name="jahr" onchange="this.form.submit()" aria-label="Bewirtschaftungsjahr">
+          {% for j in bjs|reverse %}<option value="{{ j }}" {{ 'selected' if j == bj }}>{{ j }}</option>{% endfor %}
+        </select>
+        <button type="submit" name="schritt" value="1" class="btn small ghost" {{ 'disabled' if bj + 1 > bjs[-1] }} aria-label="Folgejahr">›</button>
+      </form>
+      <div class="user-box">
+        <span class="user-name">{{ current_user.voller_name }}</span>
+        <span class="pill {{ 'ok' if current_user.is_admin else 'muted' }}">{{ 'Admin' if current_user.is_admin else 'Mitarbeiter' }}</span>
+        {% if passkey_host %}<a href="{{ url_for('passkeys') }}" class="btn small ghost">Passkey</a>{% endif %}
+        <form method="post" action="{{ url_for('logout') }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn small ghost">Abmelden</button>
+        </form>
+      </div>
+    </div>
+  </header>
+  {% for key, titel, punkte in menue if key == ns.bereich %}
+  <nav class="sub-nav" aria-label="{{ titel }}">
+    <div class="sub-nav-inner">
+      {% for e, t, pr in punkte %}<a href="{{ url_for(e) }}" class="{{ 'active' if ist_aktiv(pr) }}">{{ t }}</a>{% endfor %}
+    </div>
+  </nav>
+  {% endfor %}
+  {% endif %}
+
+  <main class="shell">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack">
+          {% for category, message in messages %}
+            <div class="flash flash-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+    {% if sicherung_warnung is defined and current_user.is_authenticated and current_user.is_admin and request.endpoint != 'sicherung' and sicherung_warnung() %}
+    <div class="flash flash-error">{{ sicherung_warnung() }} <a href="{{ url_for('sicherung') }}">Sicherung ansehen</a></div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="foot">
+    Aufzeichnungssoftware · Daten auf deiner Synology gespeichert
+  </footer>
+
+  <script>
+    // Hauptmenü: auf Touch-Geräten öffnet der erste Tipp das Untermenü, der zweite folgt dem Link.
+    (function () {
+      var gruppen = document.querySelectorAll(".nav-gruppe");
+      gruppen.forEach(function (g) {
+        g.querySelector(".nav-haupt").addEventListener("click", function (e) {
+          if (window.matchMedia("(hover: hover)").matches) return;
+          if (!g.classList.contains("offen")) {
+            e.preventDefault();
+            gruppen.forEach(function (o) { o.classList.remove("offen"); });
+            g.classList.add("offen");
+          }
+        });
+      });
+      document.addEventListener("click", function (e) {
+        if (!e.target.closest(".nav-gruppe")) gruppen.forEach(function (o) { o.classList.remove("offen"); });
+      });
+    })();
+    // Datumsfelder: unplausible Jahre (Tippfehler wie 5202) gar nicht erst zulassen (Server prüft auch).
+    (function () {
+      var j = new Date().getFullYear(), voraus = {ablaufdatum_bewilligung: 30, saat: 3, ernte: 4};
+      document.querySelectorAll('input[type="date"]').forEach(function (el) {
+        if (!el.min) el.min = "2000-01-01";
+        if (!el.max) el.max = (j + (voraus[el.name] || 2)) + "-12-31";
+      });
+    })();
+    // Tabellen mit class="sortable": Klick auf Spaltenkopf sortiert (Zahlen über data-sort).
+    document.querySelectorAll("table.sortable").forEach(function (table) {
+      table.querySelectorAll("thead th").forEach(function (th, idx) {
+        th.addEventListener("click", function () {
+          var tbody = table.tBodies[0], rows = Array.prototype.slice.call(tbody.rows).filter(function (r) { return !r.classList.contains("empty-row"); });
+          var asc = !th.classList.contains("sort-asc");
+          table.querySelectorAll("thead th").forEach(function (o) { o.classList.remove("sort-asc", "sort-desc"); });
+          th.classList.add(asc ? "sort-asc" : "sort-desc");
+          function wert(r) {
+            var c = r.cells[idx]; if (!c) return "";
+            var v = c.dataset.sort !== undefined ? c.dataset.sort : c.textContent.trim();
+            var n = parseFloat(v); return (v !== "" && !isNaN(n) && /^-?[\d.]+(e-?\d+)?$/i.test(v)) ? n : v.toLowerCase();
+          }
+          rows.sort(function (a, b) {
+            var x = wert(a), y = wert(b);
+            if (x === "" && y !== "") return 1; if (y === "" && x !== "") return -1;
+            if (typeof x === "number" && typeof y === "number") return asc ? x - y : y - x;
+            return asc ? String(x).localeCompare(String(y), "de") : String(y).localeCompare(String(x), "de");
+          });
+          rows.forEach(function (r) { tbody.appendChild(r); });
+        });
+      });
+    });
+    document.querySelectorAll("form[data-confirm]").forEach(function (f) {
+      f.addEventListener("submit", function (e) {
+        if (!window.confirm(f.dataset.confirm)) e.preventDefault();
+      });
+    });
+  </script>
+</body>
+</html>

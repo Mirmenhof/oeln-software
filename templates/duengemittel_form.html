@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Dünger bearbeiten' if modus == 'bearbeiten' else 'Dünger anlegen' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'Dünger bearbeiten' if modus == 'bearbeiten' else 'Dünger anlegen' }}</h1>
+</div>
+
+<div class="card">
+  <form method="post" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="fld-row">
+      <div class="fld">
+        <label for="name">Name</label>
+        <input type="text" id="name" name="name" required placeholder="z. B. LANDOR 13.9.16+2.5Mg+7S"
+               value="{{ werte.name or '' }}">
+      </div>
+      <div class="fld">
+        <label for="einheit">Einheit (Bezugsgrösse Nährstoffe)</label>
+        <select id="einheit" name="einheit">
+          {% for e in einheiten %}
+          <option value="{{ e }}" {{ 'selected' if werte.einheit == e }}>{{ e }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="fld-row">
+      <div class="fld">
+        <label for="lagereinheit">Lagereinheit</label>
+        <select id="lagereinheit" name="lagereinheit">
+          <option value="">– keine Angabe –</option>
+          {% for l in lagereinheiten %}
+          <option value="{{ l }}" {{ 'selected' if werte.lagereinheit == l }}>{{ l }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="fld">
+        <label for="typ">Typ</label>
+        <select id="typ" name="typ">
+          {% for t in typen %}
+          <option value="{{ t }}" {{ 'selected' if werte.typ == t }}>{{ t }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="fld checkbox-fld" style="justify-content:flex-start;">
+      <label><input type="checkbox" id="inventarisieren" name="inventarisieren"
+        {{ 'checked' if werte.inventarisieren is not defined or werte.inventarisieren is none or werte.inventarisieren }}>
+        Im Lager/Inventar führen</label>
+      <span class="hint small">Hofdünger (Gülle, Mist) werden normalerweise nicht zugekauft und nicht inventarisiert —
+        dann werden Düngungen zwar erfasst, aber kein Lagerverbrauch gebucht. Ohne Lagereinheit wird in kg geführt.</span>
+    </div>
+    {% if modus != 'bearbeiten' %}
+    <script>
+      (function () {
+        var typ = document.getElementById("typ"), cb = document.getElementById("inventarisieren");
+        typ.addEventListener("change", function () { cb.checked = !(typ.value === "Gülle" || typ.value === "Mist"); });
+      })();
+    </script>
+    {% endif %}
+
+    <div class="fld-row">
+      <div class="fld">
+        <label for="dichte">Dichte (kg/l)</label>
+        <input type="number" id="dichte" name="dichte" step="0.001" min="0" placeholder="z. B. 1.05"
+               value="{{ werte.dichte if werte.dichte is not none else '' }}">
+      </div>
+      <div class="fld">
+        <label for="chf_pro_einheit">CHF pro Einheit</label>
+        <input type="number" id="chf_pro_einheit" name="chf_pro_einheit" step="0.01" min="0"
+               value="{{ werte.chf_pro_einheit if werte.chf_pro_einheit is not none else 0 }}">
+      </div>
+    </div>
+
+    <h2 style="margin-top: 8px;">Menge Grundnährstoffe <span class="hint small">(je {{ werte.einheit or '%' }})</span></h2>
+    <div class="fld-row four">
+      <div class="fld">
+        <label for="nges">Stickstoff Nges</label>
+        <input type="number" id="nges" name="nges" step="0.01" min="0" value="{{ werte.nges if werte.nges is not none else 0 }}">
+      </div>
+      <div class="fld">
+        <label for="p2o5">Phosphor P₂O₅</label>
+        <input type="number" id="p2o5" name="p2o5" step="0.01" min="0" value="{{ werte.p2o5 if werte.p2o5 is not none else 0 }}">
+      </div>
+      <div class="fld">
+        <label for="k2o">Kalium K₂O</label>
+        <input type="number" id="k2o" name="k2o" step="0.01" min="0" value="{{ werte.k2o if werte.k2o is not none else 0 }}">
+      </div>
+      <div class="fld">
+        <label for="mg">Magnesium Mg</label>
+        <input type="number" id="mg" name="mg" step="0.01" min="0" value="{{ werte.mg if werte.mg is not none else 0 }}">
+      </div>
+    </div>
+    <div class="fld-row four">
+      <div class="fld">
+        <label for="ca">Calcium Ca</label>
+        <input type="number" id="ca" name="ca" step="0.01" min="0" value="{{ werte.ca if werte.ca is not none else 0 }}">
+      </div>
+      <div class="fld">
+        <label for="kalkwirkung">Kalkwirkung <span class="hint small">(% CaO-Äquivalent)</span></label>
+        <input type="number" id="kalkwirkung" name="kalkwirkung" step="0.1" min="0" placeholder="nur bei Kalkdüngern"
+               value="{{ werte.kalkwirkung if werte.kalkwirkung is not none else '' }}">
+      </div>
+    </div>
+
+    <h2 style="margin-top: 8px;">Menge Mikronährstoffe <span class="hint small">(je {{ werte.einheit or '%' }})</span></h2>
+    <div class="fld-row four">
+      <div class="fld">
+        <label for="schwefel_s">Schwefel S</label>
+        <input type="number" id="schwefel_s" name="schwefel_s" step="0.001" min="0" value="{{ werte.schwefel_s if werte.schwefel_s is not none else 0 }}">
+      </div>
+      <div class="fld">
+        <label for="mangan_mn">Mangan Mn</label>
+        <input type="number" id="mangan_mn" name="mangan_mn" step="0.001" min="0" value="{{ werte.mangan_mn if werte.mangan_mn is not none else 0 }}">
+      </div>
+      <div class="fld">
+        <label for="bor_b">Bor B</label>
+        <input type="number" id="bor_b" name="bor_b" step="0.001" min="0" value="{{ werte.bor_b if werte.bor_b is not none else 0 }}">
+      </div>
+      <div class="fld">
+        <label for="selen_se">Selen Se</label>
+        <input type="number" id="selen_se" name="selen_se" step="0.001" min="0" value="{{ werte.selen_se if werte.selen_se is not none else 0 }}">
+      </div>
+    </div>
+    <div class="fld-row four">
+      <div class="fld">
+        <label for="kupfer_cu">Kupfer Cu</label>
+        <input type="number" id="kupfer_cu" name="kupfer_cu" step="0.001" min="0" value="{{ werte.kupfer_cu if werte.kupfer_cu is not none else 0 }}">
+      </div>
+      <div class="fld">
+        <label for="eisen_fe">Eisen Fe</label>
+        <input type="number" id="eisen_fe" name="eisen_fe" step="0.001" min="0" value="{{ werte.eisen_fe if werte.eisen_fe is not none else 0 }}">
+      </div>
+      <div class="fld">
+        <label for="zink_zn">Zink Zn</label>
+        <input type="number" id="zink_zn" name="zink_zn" step="0.001" min="0" value="{{ werte.zink_zn if werte.zink_zn is not none else 0 }}">
+      </div>
+      <div class="fld">
+        <label for="natrium_na">Natrium Na</label>
+        <input type="number" id="natrium_na" name="natrium_na" step="0.001" min="0" value="{{ werte.natrium_na if werte.natrium_na is not none else 0 }}">
+      </div>
+    </div>
+
+    <div class="fld">
+      <label for="bemerkung">Bemerkung</label>
+      <textarea id="bemerkung" name="bemerkung" rows="2">{{ werte.bemerkung or '' }}</textarea>
+    </div>
+    <div class="fld">
+      <label for="sicherheitsdatenblatt">Sicherheitsdatenblatt (Link)</label>
+      <input type="text" inputmode="url" id="sicherheitsdatenblatt" name="sicherheitsdatenblatt" placeholder="https://…"
+             value="{{ werte.sicherheitsdatenblatt or '' }}">
+      <p class="hint small" style="margin-top: 4px;">
+        {% if werte.sicherheitsdatenblatt and werte.sicherheitsdatenblatt != "keines" and sdb_gueltig(werte.sicherheitsdatenblatt) %}<a href="{{ werte.sicherheitsdatenblatt }}" target="_blank" rel="noopener noreferrer">Link öffnen ↗</a> · {% endif %}
+        {% if werte.name %}<a href="{{ sdb_suche(werte.name) }}" target="_blank" rel="noopener noreferrer">Im Internet suchen ↗</a>{% else %}Adresse des Sicherheitsdatenblatts beim Hersteller hier einfügen.{% endif %} Braucht es keines, «keines» eintragen.
+      </p>
+    </div>
+    <div class="fld">
+      <label for="quelle">Quelle</label>
+      <input type="text" id="quelle" name="quelle" placeholder="z. B. Produktdatenblatt, URL"
+             value="{{ werte.quelle or '' }}">
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn primary">{{ 'Änderungen speichern' if modus == 'bearbeiten' else 'Dünger anlegen' }}</button>
+      <a href="{{ url_for('duengemittel_liste') }}" class="btn ghost">Abbrechen</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

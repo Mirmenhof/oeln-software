@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Pflanzenschutz-Behandlung{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ 'Behandlung bearbeiten' if modus == 'bearbeiten' else 'Pflanzenschutz-Behandlung erfassen' }}</h1></div>
+<div class="card narrow">
+  {% set mittel_feld = 'psm_id' %}{% set mittel_label = 'Pflanzenschutzmittel' %}{% set pro_ha_feld = 'dosis_pro_ha' %}
+  {% set zurueck_url = url_for('behandlung_liste') %}
+  {% macro einheit_fn(m) %}{{ m.lagereinheit or 'l' }}{% endmacro %}
+  {% macro hinweis_fn(m) %}{% if m.bewilligung_status == 'abgelaufen' %}⚠ Bewilligung laut Status abgelaufen{% elif m.ablaufdatum_bewilligung %}Aufbrauchfrist/Ablauf: {{ m.ablaufdatum_bewilligung.strftime('%d.%m.%Y') }}{% elif m.bewilligung_status == 'unbekannt' %}Bewilligungsstatus unbekannt — bitte prüfen{% endif %}{% endmacro %}
+  {% include "_einsatz_form.html" %}
+</div>
+{% endblock %}

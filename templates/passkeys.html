@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Passkey{% endblock %}
+{% macro tabelle(liste, mit_person) %}
+<div class="table-scroll">
+  <table>
+    <thead><tr>{% if mit_person %}<th>Person</th>{% endif %}<th>Eingerichtet auf</th><th>Eingerichtet am</th><th>Zuletzt benutzt</th><th></th></tr></thead>
+    <tbody>
+      {% for p in liste %}
+      <tr>
+        {% if mit_person %}<td>{{ p.mitarbeiter.voller_name }}</td>{% endif %}
+        <td>{{ p.name }}</td>
+        <td>{{ p.erstellt_am.strftime('%d.%m.%Y') }}</td>
+        <td>{{ p.zuletzt_am.strftime('%d.%m.%Y') if p.zuletzt_am else 'noch nie' }}</td>
+        <td class="actions">
+          <form method="post" action="{{ url_for('passkey_loeschen', pid=p.id) }}" class="inline-form" data-confirm="Diesen Passkey wirklich entfernen?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn small danger-outline">Entfernen</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="page-head"><h1>Passkey</h1></div>
+<div class="card">
+  <p>Mit einem Passkey meldest du dich mit Fingerabdruck, Gesicht oder der PIN deines Geräts an. Dein Passwort funktioniert weiterhin.</p>
+  <div class="passkey-bereich" style="margin:16px 0" hidden>
+    <button type="button" class="btn primary" data-passkey="neu" data-host="{{ passkey_host }}" data-token="{{ csrf_token() }}"
+            data-start="{{ url_for('passkey_neu_start') }}" data-fertig="{{ url_for('passkey_neu') }}">Passkey einrichten</button>
+    <p class="passkey-nicht-hier hint" hidden>Auf dieser Adresse oder in diesem Browser geht das nicht. Öffne die Software unter
+      <a href="{{ adresse }}/passkeys">{{ adresse }}</a> in einem aktuellen Browser.</p>
+    <p class="passkey-text" role="alert" style="margin-top:10px"></p>
+  </div>
+  {% if eigene %}{{ tabelle(eigene, false) }}{% else %}<p class="hint">Du hast noch keinen Passkey eingerichtet.</p>{% endif %}
+</div>
+{% if andere %}
+<div class="card">
+  <h2>Andere Personen</h2>
+  <p class="hint">Hat jemand das Handy verloren, entferne hier den Passkey.</p>
+  {{ tabelle(andere, true) }}
+</div>
+{% endif %}
+<script src="{{ url_for('static', filename='passkey.js') }}"></script>
+{% endblock %}

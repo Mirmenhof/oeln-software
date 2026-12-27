@@ -1,0 +1,8 @@
+<tr>
+  <td><strong>{{ label }}</strong></td>
+  <td><input type="text" inputmode="decimal" name="{{ key }}_wert" id="{{ key }}_wert" style="width:90px" value="{{ werte[key ~ '_wert'] if werte[key ~ '_wert'] is not none else '' }}"></td>
+  <td><input type="text" name="{{ key }}_einheit" style="width:110px" placeholder="{{ einheit }}" value="{{ werte[key ~ '_einheit'] or '' }}"></td>
+  <td><select name="{{ key }}_methode"><option value="">–</option>{% for m in methoden %}<option {{ 'selected' if werte[key ~ '_methode'] == m }}>{{ m }}</option>{% endfor %}</select></td>
+  <td><select name="{{ key }}_klasse" id="{{ key }}_klasse"><option value="">–</option>{% for k, t in klassen.items() %}<option value="{{ k }}" {{ 'selected' if werte[key ~ '_klasse'] == k }}>{{ k }} {{ t }}</option>{% endfor %}</select></td>
+  <td>{% if key in ('p', 'k') %}<input type="text" inputmode="decimal" name="{{ key }}_korrektur" id="{{ key }}_korrektur" style="width:70px" value="{{ werte[key ~ '_korrektur'] if werte[key ~ '_korrektur'] is not none else '' }}">{% endif %}</td>
+</tr>

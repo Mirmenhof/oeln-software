@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Maschinen{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Maschinen</h1>
+  <a href="{{ url_for('maschine_neu') }}" class="btn primary">Maschine anlegen</a>
+</div>
+
+<div class="card">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>Bezeichnung</th><th>Typ</th><th>Bringt aus</th><th class="num">Kosten/h</th><th>Bemerkung</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for m in maschinen %}
+        <tr>
+          <td>{{ m.name }}</td>
+          <td>{% if m.typ %}<span class="pill muted">{{ m.typ }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+          <td>{% if m.fuer_duengung %}<span class="pill">Düngung</span> {% endif %}{% if m.fuer_psm %}<span class="pill">Pflanzenschutz</span>{% endif %}{% if not m.fuer_duengung and not m.fuer_psm %}<span class="muted">–</span>{% endif %}</td>
+          <td class="num">{{ "CHF %.2f"|format(m.kosten_pro_stunde) if m.kosten_pro_stunde is not none else "–" }}</td>
+          <td class="muted">{{ m.bemerkung or "–" }}</td>
+          <td class="actions">
+            <a href="{{ url_for('maschine_bearbeiten', mid=m.id) }}" class="btn small ghost">Bearbeiten</a>
+            {% if current_user.is_admin %}
+            <form method="post" action="{{ url_for('maschine_loeschen', mid=m.id) }}" class="inline-form" data-confirm="Maschine „{{ m.name }}“ wirklich löschen?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn small danger-outline">Löschen</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="6">Noch keine Maschinen angelegt.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

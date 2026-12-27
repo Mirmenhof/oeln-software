@@ -1,0 +1,337 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Produkt bearbeiten' if modus == 'bearbeiten' else 'Produkt anlegen' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'Pflanzenschutzmittel bearbeiten' if modus == 'bearbeiten' else 'Pflanzenschutzmittel anlegen' }}</h1>
+</div>
+
+<div class="card">
+  <form method="post" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="fld-row">
+      <div class="fld" style="position: relative;">
+        <label for="name">Name</label>
+        <input type="text" id="name" name="name" required placeholder="z. B. Karate Zeon"
+               value="{{ werte.name or '' }}" autocomplete="off"
+               {% if modus != 'bearbeiten' %}data-blv-autofill="1"{% endif %}>
+        {% if modus != 'bearbeiten' %}
+        <div id="blv-vorschlaege" class="blv-vorschlaege" hidden></div>
+        <p id="blv-status" class="hint small" style="margin-top: 4px; min-height: 1.1em;"></p>
+        {% endif %}
+      </div>
+      <div class="fld">
+        <label for="zulassungsnummer">Zulassungsnummer</label>
+        <input type="text" id="zulassungsnummer" name="zulassungsnummer" placeholder="z. B. W-1907 (leer lassen, falls keine)"
+               value="{{ werte.zulassungsnummer or '' }}">
+      </div>
+    </div>
+
+    <div class="fld-row">
+      <div class="fld">
+        <label for="kategorie">Kategorie</label>
+        <select id="kategorie" name="kategorie">
+          {% for k in kategorien %}
+          <option value="{{ k }}" {{ 'selected' if (werte.kategorie or 'Unbekannt') == k }}>{{ k }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="fld">
+        <label for="lagereinheit">Lagereinheit (Inventar)</label>
+        <select id="lagereinheit" name="lagereinheit">
+          {% for l in lagereinheiten %}
+          <option value="{{ l }}" {{ 'selected' if (werte.lagereinheit or 'l') == l }}>{{ l }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="fld">
+        <label for="chf_pro_einheit">Bruttopreis (CHF pro l bzw. kg, vor Rabatt, inkl. MwSt)</label>
+        <input type="number" id="chf_pro_einheit" name="chf_pro_einheit" step="any" min="0"
+               value="{{ werte.chf_pro_einheit if werte.chf_pro_einheit is not none else '' }}">
+      </div>
+    </div>
+
+    <div class="fld-row">
+      <div class="fld">
+        <label for="kulturen_indikationen">Kulturen / Indikationen</label>
+        <input type="text" id="kulturen_indikationen" name="kulturen_indikationen" placeholder="z. B. Weizen, Gerste – gegen Blattläuse"
+               value="{{ werte.kulturen_indikationen or '' }}">
+      </div>
+    </div>
+
+    <div class="fld">
+      <label for="wirkstoffe">Wirkstoffe</label>
+      <input type="text" id="wirkstoffe" name="wirkstoffe" placeholder="z. B. Lambda-Cyhalothrin 100 g/l"
+             value="{{ werte.wirkstoffe or '' }}">
+    </div>
+
+    <h2 style="margin-top: 8px;">Konzentration</h2>
+    <div class="fld-row four">
+      <div class="fld">
+        <label for="konzentration_empfohlen">Empfohlene Konzentration</label>
+        <input type="number" id="konzentration_empfohlen" name="konzentration_empfohlen" step="any" min="0"
+               value="{{ werte.konzentration_empfohlen if werte.konzentration_empfohlen is not none else '' }}">
+      </div>
+      <div class="fld">
+        <label for="konzentration_maximal">Maximale Konzentration</label>
+        <input type="number" id="konzentration_maximal" name="konzentration_maximal" step="any" min="0"
+               value="{{ werte.konzentration_maximal if werte.konzentration_maximal is not none else '' }}">
+      </div>
+      <div class="fld">
+        <label for="konzentration_einheit">Einheit</label>
+        <input type="text" id="konzentration_einheit" name="konzentration_einheit" placeholder="z. B. %, l/ha, kg/ha"
+               value="{{ werte.konzentration_einheit or '' }}">
+      </div>
+    </div>
+
+    <h2 style="margin-top: 8px;">Auflagen</h2>
+    <div class="fld">
+      <label for="abschwemmauflagen">Abschwemmauflagen</label>
+      <textarea id="abschwemmauflagen" name="abschwemmauflagen" rows="2">{{ werte.abschwemmauflagen or '' }}</textarea>
+    </div>
+    <div class="fld">
+      <label for="abdriftauflagen">Abdriftauflagen</label>
+      <textarea id="abdriftauflagen" name="abdriftauflagen" rows="2">{{ werte.abdriftauflagen or '' }}</textarea>
+    </div>
+    <div class="fld">
+      <label for="sicherheitsauflagen">Sicherheitsauflagen</label>
+      <textarea id="sicherheitsauflagen" name="sicherheitsauflagen" rows="2">{{ werte.sicherheitsauflagen or '' }}</textarea>
+    </div>
+
+    <h2 style="margin-top: 8px;">Bewilligung</h2>
+    <p class="hint small" style="margin-top: -6px; margin-bottom: 4px;">
+      „Bewilligung prüfen“ schaut die Zulassungsnummer auf
+      <a href="{{ psm_admin_url }}" target="_blank" rel="noopener">psm.admin.ch ↗</a> nach und füllt Status,
+      Ablaufdatum (Aufbrauchsfrist) und Prüfdatum aus. Danach speichern.
+    </p>
+    <div>
+      <button type="button" id="bewilligung-pruefen" class="btn small ghost">Bewilligung prüfen</button>
+      <span id="bewilligung-meldung" class="hint small" role="status"></span>
+    </div>
+    <div class="fld-row">
+      <div class="fld">
+        <label for="ablaufdatum_bewilligung">Ablaufdatum der Bewilligung</label>
+        <input type="date" id="ablaufdatum_bewilligung" name="ablaufdatum_bewilligung"
+               value="{{ werte.ablaufdatum_bewilligung or '' }}">
+      </div>
+      <div class="fld">
+        <label for="bewilligung_status">Status</label>
+        <select id="bewilligung_status" name="bewilligung_status">
+          {% for s in status_optionen %}
+          <option value="{{ s }}" {{ 'selected' if (werte.bewilligung_status or 'unbekannt') == s }}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="fld">
+      <label for="bewilligung_geprueft_am">Zuletzt geprüft am</label>
+      <input type="date" id="bewilligung_geprueft_am" name="bewilligung_geprueft_am"
+             value="{{ werte.bewilligung_geprueft_am or '' }}">
+    </div>
+
+    <div class="fld">
+      <label for="bemerkung">Bemerkung</label>
+      <textarea id="bemerkung" name="bemerkung" rows="2">{{ werte.bemerkung or '' }}</textarea>
+    </div>
+    <div class="fld">
+      <label for="sicherheitsdatenblatt">Sicherheitsdatenblatt (Link)</label>
+      <input type="text" inputmode="url" id="sicherheitsdatenblatt" name="sicherheitsdatenblatt" placeholder="https://…"
+             value="{{ werte.sicherheitsdatenblatt or '' }}">
+      <p class="hint small" style="margin-top: 4px;">
+        {% if werte.sicherheitsdatenblatt and werte.sicherheitsdatenblatt != "keines" and sdb_gueltig(werte.sicherheitsdatenblatt) %}<a href="{{ werte.sicherheitsdatenblatt }}" target="_blank" rel="noopener noreferrer">Link öffnen ↗</a> · {% endif %}
+        {% if werte.name %}<a href="{{ sdb_suche(werte.name) }}" target="_blank" rel="noopener noreferrer">Im Internet suchen ↗</a>{% else %}Adresse des Sicherheitsdatenblatts beim Hersteller hier einfügen.{% endif %} Braucht es keines, «keines» eintragen.
+      </p>
+    </div>
+    <div class="fld">
+      <label for="quelle">Quelle</label>
+      <input type="text" id="quelle" name="quelle" placeholder="z. B. Etikett, Sicherheitsdatenblatt, URL"
+             value="{{ werte.quelle or '' }}">
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn primary">{{ 'Änderungen speichern' if modus == 'bearbeiten' else 'Produkt anlegen' }}</button>
+      <a href="{{ url_for('psm_liste') }}" class="btn ghost">Abbrechen</a>
+    </div>
+  </form>
+</div>
+
+<script>
+function bewilligungEintragen(d) {
+  ["ablaufdatum_bewilligung", "bewilligung_status", "bewilligung_geprueft_am"].forEach(function (id) {
+    document.getElementById(id).value = d[id] || "";
+  });
+}
+(function () {
+  var knopf = document.getElementById("bewilligung-pruefen"), meldung = document.getElementById("bewilligung-meldung");
+  knopf.addEventListener("click", function () {
+    var nummer = document.getElementById("zulassungsnummer").value.trim();
+    knopf.disabled = true;
+    meldung.textContent = "Schaue nach …";
+    fetch("{{ url_for('psm_blv_bewilligung') }}?nummer=" + encodeURIComponent(nummer))
+      .then(function (r) { return r.json(); })
+      .then(function (antwort) {
+        if (antwort.fehler) { meldung.textContent = antwort.fehler; return; }
+        bewilligungEintragen(antwort.daten);
+        meldung.textContent = "Gefunden: " + (antwort.daten.name || nummer) + ", " + antwort.daten.bewilligung_status +
+          (antwort.daten.ablaufdatum_bewilligung ? ", Aufbrauchsfrist eingetragen" : "") + ". Bitte noch speichern.";
+      })
+      .catch(function () { meldung.textContent = "psm.admin.ch ist gerade nicht erreichbar."; })
+      .then(function () { knopf.disabled = false; });
+  });
+})();
+</script>
+{% if modus != 'bearbeiten' %}
+<style>
+  .blv-vorschlaege {
+    position: absolute;
+    z-index: 20;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border, #ccc);
+    border-radius: 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+    max-height: 260px;
+    overflow-y: auto;
+    margin-top: 2px;
+  }
+  .blv-vorschlaege button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 8px 10px;
+    border: none;
+    background: none;
+    cursor: pointer;
+    font: inherit;
+    border-bottom: 1px solid var(--border, #eee);
+  }
+  .blv-vorschlaege button:last-child { border-bottom: none; }
+  .blv-vorschlaege button:hover,
+  .blv-vorschlaege button:focus {
+    background: var(--hover-bg, #f0f4f0);
+  }
+  #blv-status.fehler { color: #a33; }
+  #blv-status.info { color: #566; }
+</style>
+<script>
+(function () {
+  var nameFeld = document.getElementById("name");
+  if (!nameFeld) return;
+  var box = document.getElementById("blv-vorschlaege");
+  var status = document.getElementById("blv-status");
+  var zeitgeber = null;
+
+  function statusSetzen(text, klasse) {
+    status.textContent = text || "";
+    status.className = "hint small" + (klasse ? " " + klasse : "");
+  }
+
+  function vorschlaegeSchliessen() {
+    box.hidden = true;
+    box.innerHTML = "";
+  }
+
+  function feldSetzen(id, wert) {
+    var el = document.getElementById(id);
+    if (!el || wert === null || wert === undefined || wert === "") return;
+    el.value = wert;
+  }
+
+  function produktUebernehmen(pfad, name) {
+    vorschlaegeSchliessen();
+    statusSetzen("Lade Angaben von psm.admin.ch für „" + name + "“ …", "info");
+    fetch("{{ url_for('psm_blv_detail') }}?pfad=" + encodeURIComponent(pfad))
+      .then(function (r) { return r.json(); })
+      .then(function (antwort) {
+        if (antwort.fehler || !antwort.daten) {
+          statusSetzen(antwort.fehler || "Konnte keine Angaben laden.", "fehler");
+          return;
+        }
+        var d = antwort.daten;
+        feldSetzen("zulassungsnummer", d.zulassungsnummer);
+        feldSetzen("kulturen_indikationen", d.kulturen_indikationen);
+        feldSetzen("wirkstoffe", d.wirkstoffe);
+        feldSetzen("konzentration_empfohlen", d.konzentration_empfohlen);
+        feldSetzen("konzentration_maximal", d.konzentration_maximal);
+        feldSetzen("konzentration_einheit", d.konzentration_einheit);
+        feldSetzen("abschwemmauflagen", d.abschwemmauflagen);
+        feldSetzen("abdriftauflagen", d.abdriftauflagen);
+        feldSetzen("sicherheitsauflagen", d.sicherheitsauflagen);
+        feldSetzen("quelle", d.quelle);
+        feldSetzen("bemerkung", d.bemerkung);
+        bewilligungEintragen(d);
+        var kategorieFeld = document.getElementById("kategorie");
+        if (kategorieFeld && d.kategorie) kategorieFeld.value = d.kategorie;
+        statusSetzen(
+          "Angaben von psm.admin.ch übernommen — bitte alle Felder vor dem Speichern prüfen " +
+          "(Dosierung ist je nach Kultur unterschiedlich).",
+          "info"
+        );
+      })
+      .catch(function () {
+        statusSetzen("Konnte keine Angaben laden (psm.admin.ch nicht erreichbar?). Bitte von Hand ausfüllen.", "fehler");
+      });
+  }
+
+  function vorschlaegeAnzeigen(ergebnisse) {
+    box.innerHTML = "";
+    if (!ergebnisse.length) {
+      vorschlaegeSchliessen();
+      return;
+    }
+    ergebnisse.forEach(function (treffer) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = treffer.anzeige || treffer.name;
+      btn.addEventListener("click", function () {
+        nameFeld.value = treffer.anzeige || treffer.name;
+        produktUebernehmen(treffer.pfad, treffer.anzeige || treffer.name);
+      });
+      box.appendChild(btn);
+    });
+    box.hidden = false;
+  }
+
+  nameFeld.addEventListener("input", function () {
+    var text = nameFeld.value.trim();
+    clearTimeout(zeitgeber);
+    if (text.length < 2) {
+      vorschlaegeSchliessen();
+      statusSetzen("", "");
+      return;
+    }
+    statusSetzen("Suche im BLV-Register …", "info");
+    zeitgeber = setTimeout(function () {
+      fetch("{{ url_for('psm_blv_suche') }}?q=" + encodeURIComponent(text))
+        .then(function (r) { return r.json(); })
+        .then(function (antwort) {
+          if (antwort.fehler) {
+            statusSetzen(antwort.fehler, "fehler");
+            vorschlaegeSchliessen();
+            return;
+          }
+          if (!antwort.ergebnisse.length) {
+            statusSetzen("Kein Treffer im Register für „" + text + "“ — ggf. von Anfang an tippen, oder Werte von Hand eintragen.", "");
+          } else {
+            statusSetzen("", "");
+          }
+          vorschlaegeAnzeigen(antwort.ergebnisse);
+        })
+        .catch(function () {
+          statusSetzen("BLV-Register aktuell nicht erreichbar. Bitte von Hand ausfüllen.", "fehler");
+          vorschlaegeSchliessen();
+        });
+    }, 350);
+  });
+
+  document.addEventListener("click", function (ev) {
+    if (ev.target !== nameFeld && !box.contains(ev.target)) {
+      vorschlaegeSchliessen();
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

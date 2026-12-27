@@ -1,0 +1,2 @@
+{% macro klasse(k) %}{% if k %}<span class="klasse klasse-{{ k }}" title="{{ VERSORGUNGSKLASSEN.get(k, '') }}">{{ k }}</span>{% else %}<span class="muted">–</span>{% endif %}{% endmacro %}
+{% macro status_pill(s) %}{% set farbe = {'ok': 'ok', 'bald': 'warn', 'abgelaufen': 'low', 'fehlt': 'low', 'hinweis': 'warn', 'befreit': 'muted'} %}{% set text = {'ok': 'gültig', 'bald': 'bald fällig', 'abgelaufen': 'abgelaufen', 'fehlt': 'fehlt', 'hinweis': 'Hinweis', 'befreit': 'keine Pflicht'} %}<span class="pill {{ farbe[s.status] }}">{{ text[s.status] }}</span>{% endmacro %}

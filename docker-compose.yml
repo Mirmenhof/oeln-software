@@ -1,0 +1,18 @@
+# Anleitung: INSTALLATION.md
+services:
+  oeln:
+    build: .
+    image: oeln-betriebssoftware
+    container_name: oeln
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Zurich
+      # Werte in der Datei .env setzen, siehe INSTALLATION.md
+      - OELN_HINTER_PROXY=${OELN_HINTER_PROXY:-0}      # 1 = hinter einem Reverse Proxy mit HTTPS
+      - OELN_ADRESSE=${OELN_ADRESSE:-http://localhost:8050}
+      - OELN_BETRIEBSNUMMERN=${OELN_BETRIEBSNUMMERN:-}
+    volumes:
+      - ./:/app                    # Programmcode direkt aus diesem Ordner (Update = Dateien tauschen + Container neu starten)
+      - ./instance:/app/instance   # Datenbank & Backups bleiben in diesem Ordner
+    ports:
+      - "8050:8000"                # nur intern; im Router NICHT weiterleiten (nur 443)

@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Einteilung {{ jahr }} – {{ p.anzeige }}{% endblock %}
+{% block content %}
+{% include "_karte_assets.html" %}
+<div class="page-head">
+  <h1>Schlageinteilung {{ jahr }}: {{ p.anzeige }}</h1>
+  <a href="{{ url_for('parzelle_detail', pid=p.id) }}#einteilung" class="btn ghost">Abbrechen</a>
+</div>
+<p class="hint" style="margin-bottom:14px">
+  Bisher {{ jahr }}: {% if jetzt is none %}<strong>ungeteilt</strong>{% elif jetzt %}<strong>{{ jetzt|length }} Schläge</strong>
+  ({% for s in jetzt %}{{ s.anzeige }}{{ ', ' if not loop.last }}{% endfor %}){% else %}–{% endif %}.
+  Die neue Einteilung gilt ab {{ zeitraum[0]|datum_de }}{% if zeitraum[1] != ende %} bis {{ zeitraum[1]|datum_de }}
+  (ab {{ (zeitraum[1].year + 1) }} ist eine eigene Einteilung gespeichert){% else %} und in den Folgejahren, bis du dort etwas anderes einträgst{% endif %}.
+  Andere Jahre bleiben unverändert. Der Umriss der Parzelle ({{ p.flaeche_ha|ha4 }} ha) bleibt fest.</p>
+
+<form method="post" class="stack-form" id="einteilung-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if betroffen %}
+  <div class="card" style="border-left:4px solid var(--warn, #c80)">
+    <h2 style="margin-bottom:6px">Betroffene Einträge ({{ betroffen|length }})</h2>
+    <p class="hint small">Diese Einträge hängen im geänderten Zeitraum an einer Parzelle/einem Schlag, der dann nicht mehr gilt.
+      {% if modus == 'ungeteilt' %}Sie werden der Parzelle {{ p.anzeige }} zugeordnet.{% else %}Bitte wählen, zu welchem neuen Schlag sie gehören.{% endif %}</p>
+    <div class="table-scroll"><table class="table">
+      <thead><tr><th>Datum</th><th>Eintrag</th><th>bisher bei</th><th>neu bei</th></tr></thead>
+      <tbody>{% for art, eid, datum, text, alt in betroffen %}
+        <tr><td>{{ datum|datum_de }}</td><td>{{ text }}</td><td>{{ alt.anzeige }}</td>
+          <td>{% if modus == 'ungeteilt' %}{{ p.anzeige }}{% else %}
+            <select name="z_{{ art }}_{{ eid }}">{% for n in neue_namen %}
+              <option value="{{ loop.index0 }}" {{ 'selected' if zuordnung.get((art, eid)) == loop.index0 }}>{{ n }}</option>{% endfor %}
+            </select>{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>
+    <input type="hidden" name="bestaetigt" value="1">
+    <div class="form-actions"><button type="submit" class="btn primary">Zuordnung übernehmen und speichern</button></div>
+  </div>
+  {% endif %}
+
+  <div class="card" style="margin:0">
+    <label class="inline-check"><input type="radio" name="modus" value="ungeteilt" {{ 'checked' if modus == 'ungeteilt' }}> <strong>ungeteilt</strong> – die ganze Parzelle ist {{ jahr }} ein Schlag</label><br>
+    <label class="inline-check"><input type="radio" name="modus" value="vorjahr" {{ 'checked' if modus == 'vorjahr' }}> <strong>wie Vorjahr</strong>
+      <span class="muted">({{ jahr - 1 }}: {% if vorjahr is none %}ungeteilt{% elif vorjahr %}{% for s in vorjahr %}{{ s.anzeige }}{{ ', ' if not loop.last }}{% endfor %}{% else %}–{% endif %})</span></label><br>
+    <label class="inline-check"><input type="radio" name="modus" value="neu" {{ 'checked' if modus == 'neu' }}> <strong>neu einteilen</strong> – Parzelle auf der Karte mit Schnittlinien teilen</label>
+    <div class="fld" style="margin-top:10px; max-width:420px">
+      <label for="ab">Einteilung {{ jahr }} gilt ab</label>
+      <div style="display:flex; gap:8px; align-items:center">
+        <input type="date" id="ab" name="ab" value="{{ ab.isoformat() }}" min="{{ jahr - 1 }}-01-02" max="{{ jahr }}-12-31" style="width:auto">
+        {% if ab.isoformat() != jahr ~ '-01-01' %}<span class="pill muted">schon im {{ ab.year }}</span>{% endif %}
+      </div>
+      <span class="hint small">Normal 01.01.{{ jahr }}. Früher, wenn die Kultur {{ jahr }} schon im Vorjahr gesät wird
+        (z. B. Wintergerste im September {{ jahr - 1 }}): dann gilt die Einteilung ab diesem Tag, die Einträge ab dann gehören zu den neuen Schlägen.</span>
+    </div>
+  </div>
+
+  <div id="neu-bereich" class="parz-grid" {% if modus != 'neu' %}hidden{% endif %}>
+    <div class="stack-form">
+      <div class="card" style="margin:0">
+        <h2 style="margin-bottom:6px">Schnittlinien</h2>
+        <p class="hint small">Auf <strong>Linie zeichnen</strong> klicken, dann auf der Karte Punkt für Punkt klicken –
+          am besten etwas ausserhalb der Parzelle beginnen und enden. <strong>Doppelklick</strong> (oder <em>Linie fertig</em>)
+          beendet die Linie. Die Schläge folgen überall dem Rand der Parzelle, nur an den Linien wird geschnitten.</p>
+        <input type="hidden" name="linien" id="linien" value="{{ linien }}">
+        <div style="display:flex; gap:6px; flex-wrap:wrap">
+          <button type="button" class="btn small primary" id="linie-start">Linie zeichnen</button>
+          <button type="button" class="btn small ghost" id="linie-fertig" hidden>Linie fertig</button>
+          <button type="button" class="btn small ghost" id="linie-letzte">Letzte Linie löschen</button>
+          <button type="button" class="btn small ghost" id="linie-alle">Alle Linien löschen</button>
+        </div>
+        <button type="submit" name="aktion" value="schnitt" id="schnitt-senden" hidden formnovalidate></button>
+        <p class="summen-zeile" id="summe" style="margin-top:10px"></p>
+        <details style="margin-top:8px" {{ 'open' if erweitert }}>
+          <summary class="small muted">Erweitert: Grenzen frei zeichnen</summary>
+          <label class="inline-check small"><input type="checkbox" name="erweitert" id="erweitert" value="1" {{ 'checked' if erweitert }}>
+            Zeichenwerkzeuge auf der Karte einblenden (Flächen von Hand zeichnen/bearbeiten)</label>
+          <div class="fld" style="margin-top:6px">
+            <label for="anzahl">Anzahl Schläge</label>
+            <div style="display:flex; gap:6px">
+              <input type="number" id="anzahl" name="anzahl" min="2" max="20" value="{{ anzahl }}" style="width:90px">
+              <button type="submit" name="aktion" value="anzahl" class="btn small ghost" formnovalidate>Übernehmen</button>
+            </div>
+          </div>
+        </details>
+      </div>
+      {% for t in teile %}{% set i = loop.index0 %}
+      <div class="teil-block card" style="margin:0" data-teil="{{ i }}">
+        <div class="teil-kopf">
+          <strong><span class="farbpunkt" data-farbe="{{ i }}"></span>Schlag {{ i + 1 }}</strong>
+          <label class="inline-check nur-erweitert"><input type="radio" name="zeichnen" value="{{ i }}" {{ 'checked' if i == 0 }}> Auf Karte zeichnen</label>
+        </div>
+        <div class="fld-row">
+          <div class="fld"><label for="name_{{ i }}">Name</label>
+            <input type="text" id="name_{{ i }}" name="name_{{ i }}" value="{{ t.name }}"></div>
+          <div class="fld"><label for="nummer_{{ i }}">Nummer</label>
+            <input type="text" id="nummer_{{ i }}" name="nummer_{{ i }}" value="{{ t.nummer }}"></div>
+        </div>
+        <div class="fld-row">
+          <div class="fld"><label for="flaeche_{{ i }}">Bewirtschaftete Fläche (ha)</label>
+            <input type="text" inputmode="decimal" id="flaeche_{{ i }}" name="flaeche_{{ i }}" class="teil-flaeche" placeholder="aus Zeichnung" value="{{ t.flaeche_ha }}"></div>
+          <div class="fld"><label>Geogr. Fläche</label><span class="teil-geo" id="geo_{{ i }}">–</span>
+            <button type="button" class="btn small ghost grenze-weg nur-erweitert" data-teil="{{ i }}">Grenze entfernen</button></div>
+        </div>
+        <div class="fld"><label for="kultur_{{ i }}">Kultur {{ jahr }}</label>
+          <select id="kultur_{{ i }}" name="kultur_{{ i }}"><option value="">– aus den Einträgen –</option>
+            {% for k in alle_kulturen() %}<option value="{{ k.id }}" {{ 'selected' if t.kultur_id == k.id }}>{{ k.name }}</option>{% endfor %}</select></div>
+        <div class="fld"><label for="bewirtschafter_{{ i }}">Bewirtschafter {{ jahr }}</label>
+          <select id="bewirtschafter_{{ i }}" name="bewirtschafter_{{ i }}"><option value="">– wie Parzelle –</option>
+            {% for b in alle_bewirtschafter(True) %}<option value="{{ b.id }}" {{ 'selected' if t.bewirtschafter_id == b.id }}>{{ b.name }}</option>{% endfor %}</select></div>
+        <input type="hidden" name="bemerkung_{{ i }}" value="{{ t.bemerkung }}">
+        <input type="hidden" name="geometrie_{{ i }}" id="geometrie_{{ i }}" value="{{ t.geometrie }}">
+      </div>
+      {% endfor %}
+    </div>
+    <div class="card" style="margin:0; position:sticky; top:10px">
+      <div id="karte" class="karte gross"></div>
+      <p class="hint small" style="margin-top:6px">Gelb = fester Rand der Parzelle, schwarz gestrichelt = Schnittlinien,
+        farbig = die Schläge (Farbe wie links). Nummern erscheinen beim Darüberfahren und wenn stark hereingezoomt ist.
+        Die bewirtschaftete Fläche der Parzelle wird im Verhältnis der Teilflächen verteilt und kann angepasst werden.</p>
+    </div>
+  </div>
+  {% if not betroffen %}
+  <div class="form-actions">
+    <button type="submit" class="btn primary">Einteilung für {{ jahr }} speichern</button>
+    <a href="{{ url_for('parzelle_detail', pid=p.id) }}#einteilung" class="btn ghost">Abbrechen</a>
+  </div>
+  {% endif %}
+</form>
+<script>
+  (function () {
+    document.querySelectorAll("input[name=modus]").forEach(function (r) {
+      r.addEventListener("change", function () {
+        document.getElementById("neu-bereich").hidden = document.querySelector("input[name=modus]:checked").value !== "neu";
+        if (window.dispatchEvent) window.dispatchEvent(new Event("resize"));
+      });
+    });
+    var soll = {{ p.flaeche_ha }}, out = document.getElementById("summe");
+    function zahl(x) { var n = parseFloat(String(x).replace(",", ".").replace("'", "")); return isNaN(n) ? 0 : n; }
+    function summe() {
+      var s = 0; document.querySelectorAll(".teil-flaeche").forEach(function (i) { s += zahl(i.value); });
+      out.textContent = "Summe der Schläge: " + s.toFixed(4) + " ha von " + soll.toFixed(4) + " ha";
+    }
+    document.querySelectorAll(".teil-flaeche").forEach(function (i) { i.addEventListener("input", summe); });
+    summe(); window.teilSumme = summe;
+  })();
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!window.L || !window.PK) return;
+    var map = PK.karte("karte");
+    PK.zeigeParzellen(map, {{ karte|tojson }}, { link: false, label: false,
+      style: function () { return { color: "#ffd400", weight: 5, opacity: 1, fillOpacity: 0 }; } });
+    var n = {{ anzahl }}, teile = [];
+    for (var i = 0; i < n; i++) {
+      (function (i) {
+        teile.push({
+          input: document.getElementById("geometrie_" + i),
+          label: function () { return document.getElementById("nummer_" + i).value || ("Schlag " + (i + 1)); },
+          onChange: function (ha, wert) { document.getElementById("geo_" + i).textContent = wert ? PK.fmtHa(ha, 4) + " ha" : "–"; }
+        });
+      })(i);
+    }
+    var erw = document.getElementById("erweitert");
+    var ed = PK.editor(map, teile, function () {
+      var r = document.querySelector("input[name=zeichnen]:checked"); return r ? parseInt(r.value, 10) : 0;
+    }, { gesperrt: !erw.checked });
+    function erweitertZeigen() {
+      document.querySelectorAll(".nur-erweitert").forEach(function (el) { el.hidden = !erw.checked; });
+    }
+    var entsperrt = erw.checked;
+    erw.addEventListener("change", function () {
+      if (erw.checked && !entsperrt) { ed.entsperren(); entsperrt = true; }
+      if (!erw.checked && entsperrt) { map.pm.removeControls(); entsperrt = false; }
+      erweitertZeigen();
+    });
+    erweitertZeigen();
+    var start = document.getElementById("linie-start"), fertig = document.getElementById("linie-fertig");
+    var sl = PK.schnittlinien(map, document.getElementById("linien"), function () {
+      start.hidden = false; fertig.hidden = true;
+      document.getElementById("summe").textContent = "Schläge werden berechnet …";
+      document.getElementById("schnitt-senden").click();
+    });
+    map.on("pm:drawend", function () { start.hidden = false; fertig.hidden = true; });
+    start.addEventListener("click", function () { start.hidden = true; fertig.hidden = false; sl.starten(); });
+    fertig.addEventListener("click", function () { sl.fertig(); });
+    document.getElementById("linie-letzte").addEventListener("click", function () { sl.letzteWeg(); });
+    document.getElementById("linie-alle").addEventListener("click", function () { sl.alleWeg(); });
+    document.querySelectorAll(".farbpunkt").forEach(function (s) { s.style.background = teile[+s.dataset.farbe].farbe; });
+    document.querySelectorAll(".grenze-weg").forEach(function (b) { b.addEventListener("click", function () { ed.leeren(+b.dataset.teil); }); });
+  });
+</script>
+{% endblock %}

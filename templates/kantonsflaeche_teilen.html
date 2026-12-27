@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Kantonsfläche teilen{% endblock %}
+{% block content %}
+{% include "_karte_assets.html" %}
+<div class="page-head">
+  <h1>Kantonsfläche teilen</h1>
+  <a href="{{ url_for('kantonsflaechen') }}#k{{ k.id }}" class="btn ghost">Abbrechen</a>
+</div>
+<div class="card anleitung" style="margin-bottom:14px">
+  <strong>{{ k.nutzung }}</strong> – {{ k.flaeche_ha|ha4 }} ha{% if k.parzelle %}, zugeordnet: {{ k.parzelle.anzeige }}{% endif %}
+  <ol class="kompakt">
+    <li>Auf der Karte <strong>zwei Punkte</strong> anklicken – die Schnittlinie geht durch beide und wird bis über den Rand verlängert
+      (z. B. entlang eines Grünstreifens).</li>
+    <li>Prüfen und <strong>„Teilen“</strong> klicken. Danach stehen beide Teile unter „Offen“ und können einzeln zugeordnet werden.</li>
+  </ol>
+  <p class="hint small">Die Originalfläche bleibt gespeichert; „Teilung aufheben“ macht es rückgängig.{% if k.parzelle %} Die bisherige Zuordnung zu {{ k.parzelle.anzeige }} wird dabei gelöst.{% endif %}</p>
+</div>
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="linie" id="linie">
+  <div id="karte" class="karte gross"></div>
+  <div class="form-actions" style="margin-top:10px">
+    <span id="status" class="hint">Noch keine Linie – zwei Punkte anklicken.</span>
+    <button type="button" class="btn ghost" id="neu">Linie neu zeichnen</button>
+    <button type="submit" class="btn primary" id="teilen" disabled>Teilen</button>
+  </div>
+</form>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!window.L || !window.PK) return;
+    var map = PK.karte("karte");
+    PK.zeigeParzellen(map, {{ nachbarn|tojson }}, { link: false, fit: false });
+    var flaeche = L.geoJSON({{ flaeche|tojson }}, { pmIgnore: true, style: { color: "#ff3b30", weight: 3, fillOpacity: 0.25 } }).addTo(map);
+    map.fitBounds(flaeche.getBounds(), { padding: [40, 40], maxZoom: 19 });
+    var punkte = [], linie = null, marker = [];
+    var status = document.getElementById("status"), knopf = document.getElementById("teilen"), feld = document.getElementById("linie");
+    function zeichne() {
+      if (linie) map.removeLayer(linie);
+      if (punkte.length === 2) {
+        // für die Anzeige weit verlängern
+        var a = punkte[0], b = punkte[1], dx = b.lng - a.lng, dy = b.lat - a.lat, f = 0.01 / Math.max(Math.abs(dx), Math.abs(dy), 1e-9);
+        linie = L.polyline([[a.lat - dy * f, a.lng - dx * f], [b.lat + dy * f, b.lng + dx * f]], { color: "#0a64d8", weight: 3, dashArray: "6 6" }).addTo(map);
+        feld.value = JSON.stringify([[a.lng, a.lat], [b.lng, b.lat]]);
+        status.textContent = "Schnittlinie gesetzt.";
+        knopf.disabled = false;
+      } else {
+        feld.value = ""; knopf.disabled = true;
+        status.textContent = punkte.length ? "Noch einen Punkt anklicken." : "Noch keine Linie – zwei Punkte anklicken.";
+      }
+    }
+    map.on("click", function (e) {
+      if (punkte.length === 2) return;
+      punkte.push(e.latlng); marker.push(L.circleMarker(e.latlng, { radius: 5, color: "#0a64d8" }).addTo(map)); zeichne();
+    });
+    flaeche.on("click", function (e) { map.fire("click", e); });
+    document.getElementById("neu").addEventListener("click", function () {
+      punkte = []; marker.forEach(function (m) { map.removeLayer(m); }); marker = []; zeichne();
+    });
+  });
+</script>
+{% endblock %}

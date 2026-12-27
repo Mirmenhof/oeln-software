@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}{{ inv.bezeichnung }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ inv.bezeichnung }}</h1>
+    <p class="hint">{% if lager_name is defined %}Lager <strong>{{ lager_name(inv.bewirtschafter_id) }}</strong> ·{% endif %} Stichtag {{ inv.stichtag.strftime('%d.%m.%Y') }} ·
+      <span class="pill {{ 'ok' if inv.status == 'abgeschlossen' else 'muted' }}">{{ inv.status }}</span>
+      · {{ gezaehlt }} von {{ zeilen|length }} Positionen gezählt</p>
+  </div>
+  <div class="form-actions no-print">
+    <a href="{{ url_for('inventur_differenzen', iid=inv.id, gruppe=gruppe) }}" class="btn ghost">Differenzliste</a>
+    <button type="button" class="btn ghost" onclick="window.print()">Zählliste drucken</button>
+    {% if current_user.is_admin %}
+      {% if inv.status == 'abgeschlossen' %}
+      <form method="post" action="{{ url_for('inventur_wieder_oeffnen_route', iid=inv.id) }}" class="inline-form" data-confirm="Inventur wieder öffnen? Die Inventur-Buchungen werden zurückgenommen.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn ghost">Wieder öffnen</button>
+      </form>
+      {% else %}
+      <form method="post" action="{{ url_for('inventur_loeschen', iid=inv.id) }}" class="inline-form" data-confirm="Offene Inventur samt Zählungen löschen?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn danger-outline">Löschen</button>
+      </form>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" class="filter-bar no-print">
+    <select name="gruppe" onchange="this.form.submit()">
+      <option value="">Alle Gruppen</option>
+      {% for k, v in LAGER_GRUPPEN.items() %}<option value="{{ k }}" {{ 'selected' if gruppe == k }}>{{ v }}</option>{% endfor %}
+    </select>
+    <input type="search" id="suche" placeholder="Mittel suchen …" oninput="filterZeilen(this.value)">
+  </form>
+  {% if inv.status == 'offen' %}
+  <p class="hint" style="margin-bottom:12px;">Gezählte Menge eintragen (auch 0, wenn nichts mehr da ist). Leere Felder sind nur erlaubt, wenn das Soll 0 ist.
+    Zwischendurch „Zählung speichern“ — abschliessen erst, wenn alles gezählt ist.</p>
+  {% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <style>
+      /* Pflanzenschutzmittel und Dünger getrennt (Wunsch 25.12.2026) */
+      #zaehlliste tr.gruppe td { background: var(--accent-soft); color: var(--accent-strong); font-weight: 700; font-size: 1.02rem; padding-top: 12px; padding-bottom: 12px; }
+      #zaehlliste .gruppe-zahl { font-weight: 400; font-size: 0.8rem; margin-left: 10px; }
+    </style>
+    <div class="table-scroll">
+      <table id="zaehlliste">
+        <thead><tr><th>Mittel</th><th>W-Nr.</th><th>Einheit</th><th class="num">Soll</th><th class="num">Gezählt</th><th class="num">Differenz</th></tr></thead>
+        <tbody>
+          {% for g, gruppe_name in LAGER_GRUPPEN.items() %}
+          {% set artikel = zeilen|selectattr('gruppe', 'equalto', g)|sort(attribute='name') %}
+          {% if artikel %}
+          <tr class="gruppe" data-gruppe="{{ g }}"><td colspan="6">{{ gruppe_name }}
+            <span class="gruppe-zahl">{{ artikel|rejectattr('ist', 'none')|list|length }} von {{ artikel|length }} gezählt</span></td></tr>
+          {% endif %}
+          {% for z in artikel %}
+          {% set wnr = w_nummer(z.gruppe, z.pos.artikel_id) %}
+          <tr data-name="{{ (z.name ~ ' ' ~ wnr)|lower }}" data-g="{{ g }}">
+            <td>{{ z.name }}</td>
+            <td class="muted small">{{ wnr or '–' }}</td>
+            <td class="muted">{{ z.einheit }}</td>
+            <td class="num">{{ z.soll|menge }}</td>
+            <td class="num">
+              {% if inv.status == 'offen' %}
+              <input class="zaehl" type="text" inputmode="decimal" name="gezaehlt_{{ z.pos.id }}" value="{{ z.ist|menge|replace("'", "") if z.ist is not none else '' }}" data-soll="{{ z.soll }}">
+              {% else %}{{ z.ist|menge }}{% endif %}
+            </td>
+            <td class="num diff {{ 'diff-neg' if z.differenz is not none and z.differenz < -1e-9 else ('diff-pos' if z.differenz is not none and z.differenz > 1e-9 else '') }}">{{ z.differenz|menge if z.differenz is not none else '' }}</td>
+          </tr>
+          {% endfor %}
+          {% endfor %}
+          {% if not zeilen %}<tr class="empty-row"><td colspan="6">Keine Positionen.</td></tr>{% endif %}
+        </tbody>
+      </table>
+    </div>
+    {% if inv.status == 'offen' %}
+    <div class="form-actions no-print" style="margin-top:14px;">
+      <button type="submit" name="aktion" value="speichern" class="btn ghost">Zählung speichern</button>
+      <button type="submit" name="aktion" value="abschliessen" class="btn primary" onclick="return confirm('Inventur abschliessen? Die gezählten Mengen werden zum neuen Anfangsbestand.');">Inventur abschliessen</button>
+    </div>
+    {% endif %}
+  </form>
+</div>
+<script>
+  function filterZeilen(q) {
+    q = q.toLowerCase();
+    document.querySelectorAll("#zaehlliste tbody tr[data-name]").forEach(function (tr) {
+      tr.style.display = tr.dataset.name.indexOf(q) >= 0 ? "" : "none";
+    });
+    // Überschrift ausblenden, wenn in der Gruppe nichts passt
+    document.querySelectorAll("#zaehlliste tr.gruppe").forEach(function (kopf) {
+      var treffer = Array.from(document.querySelectorAll('#zaehlliste tr[data-g="' + kopf.dataset.gruppe + '"]'))
+        .some(function (tr) { return tr.style.display !== "none"; });
+      kopf.style.display = treffer ? "" : "none";
+    });
+  }
+  document.querySelectorAll("input.zaehl").forEach(function (inp) {
+    inp.addEventListener("input", function () {
+      var td = inp.closest("tr").querySelector("td.diff"), v = parseFloat(inp.value.replace(",", "."));
+      if (isNaN(v)) { td.textContent = ""; td.className = "num diff"; return; }
+      var d = Math.round((v - parseFloat(inp.dataset.soll)) * 1000) / 1000;
+      td.textContent = d; td.className = "num diff " + (d < 0 ? "diff-neg" : (d > 0 ? "diff-pos" : ""));
+    });
+  });
+</script>
+{% endblock %}

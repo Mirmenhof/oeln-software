@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Schläge zusammenführen{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Schläge wieder zusammenführen: {{ p.anzeige }}</h1>
+  <a href="{{ url_for('parzelle_detail', pid=p.id) }}" class="btn ghost">Abbrechen</a>
+</div>
+<div class="card narrow">
+  <p class="hint">Die Parzelle „{{ p.anzeige }}“ ({{ p.flaeche_ha|ha4 }} ha) ist seit {{ (p.gueltig_bis + timedelta1)|datum_de }} in diese Schläge geteilt:</p>
+  <ul class="plain-list">
+    {% for s in schlaege %}<li><a href="{{ url_for('parzelle_detail', pid=s.id) }}">{{ s.anzeige }}</a> <span class="muted">({{ s.flaeche_ha|ha4 }} ha{{ ', ' ~ s.nutzungsart if s.nutzungsart }})</span></li>{% endfor %}
+  </ul>
+  <p class="hint" style="margin-top:10px">Ab dem gewählten Datum ist <strong>dieselbe Parzelle wieder aktiv</strong> (mit Name, Nummer, Grenze und Bodenproben wie vor der Teilung).
+    Die Schläge gelten ab dem Datum nicht mehr; ihre Behandlungen und Düngungen bleiben bei den Schlägen.</p>
+  <form method="post" class="stack-form" style="margin-top:12px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fld">
+      <label for="datum">Datum (erster Tag, an dem die Parzelle wieder gilt) *</label>
+      <input type="date" id="datum" name="datum" required value="{{ datum }}">
+    </div>
+    <div class="form-actions"><button type="submit" class="btn primary">Zusammenführen</button></div>
+  </form>
+</div>
+{% endblock %}

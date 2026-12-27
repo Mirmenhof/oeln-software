@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Lager &amp; Inventur{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Lager {{ lager_name(lager) if lager_name is defined else '& Inventur' }}</h1>
+  <div class="form-actions no-print">
+    <a href="{{ url_for('lager_buchung_neu', art='Zugang') }}" class="btn primary">Zugang buchen</a>
+    <a href="{{ url_for('lager_buchung_neu', art='Korrektur') }}" class="btn ghost">Korrektur buchen</a>
+    <a href="{{ url_for('inventur_liste') }}" class="btn ghost">Inventuren</a>
+  </div>
+</div>
+
+<div class="card">
+  {% if lager_liste is defined and lager_liste()|length > 1 %}
+  <div class="form-actions no-print" style="margin-bottom:14px;" role="group" aria-label="Lager wählen">
+    {% for i, name in lager_liste() %}<a href="{{ url_for('lager_uebersicht', lager=i or 0, gruppe=gruppe or none, nur_bestand='1' if nur_mit_bestand else none) }}" class="btn small {{ 'primary' if i == lager else 'ghost' }}">{{ name }}</a>{% endfor %}
+  </div>
+  {% endif %}
+  {% if lager is none and lager_liste is defined and lager_liste()|length > 1 %}
+  <p class="hint" style="margin-bottom:14px;">Diese Buchungen gehören zu keinem Bewirtschafter. Trag bei der Behandlung oder Düngung ein,
+    wer sie ausgeführt hat, dann wandern sie von selbst ins richtige Lager.</p>
+  {% endif %}
+  <p class="hint" style="margin-bottom: 14px;">
+    Aktueller Bestand = letzte abgeschlossene Inventur + Zugänge − Verbräuche (automatisch aus
+    <a href="{{ url_for('behandlung_liste') }}">Behandlungen</a> und <a href="{{ url_for('duengung_liste') }}">Düngungen</a>) ± Korrekturen.
+    Abgebucht wird vom Lager der Person, die die Arbeit macht. Hat sie kein eigenes Lager, zählt der Bewirtschafter der Parzelle.
+    Hofdünger, die als „nicht inventarisiert“ markiert sind, erscheinen hier nicht.
+  </p>
+  <form method="get" class="filter-bar no-print">
+    <select name="gruppe" onchange="this.form.submit()">
+      <option value="">Alle Gruppen</option>
+      {% for k, v in LAGER_GRUPPEN.items() %}<option value="{{ k }}" {{ 'selected' if gruppe == k }}>{{ v }}</option>{% endfor %}
+    </select>
+    <label class="inline-check"><input type="checkbox" name="nur_bestand" value="1" {{ 'checked' if nur_mit_bestand }} onchange="this.form.submit()"> nur mit Bestand</label>
+  </form>
+  <div class="table-scroll">
+    <table class="sortable">
+      <thead><tr>
+        <th>Mittel</th><th>W-Nr.</th><th>Gruppe</th><th class="num">Bestand</th><th>Einheit</th><th>Letzte Inventur</th><th class="no-print"></th>
+      </tr></thead>
+      <tbody>
+        {% for z in zeilen %}
+        <tr>
+          <td><a href="{{ url_for('lager_verlauf', gruppe=z.gruppe, artikel_id=z.artikel.id) }}">{{ z.artikel.name }}</a></td>
+          <td class="muted small">{{ z.artikel.zulassungsnummer or '–' if z.artikel.zulassungsnummer is defined else '–' }}</td>
+          <td><span class="pill muted">{{ LAGER_GRUPPEN[z.gruppe] }}</span></td>
+          <td class="num {{ 'neg' if z.bestand < 0 }}" data-sort="{{ z.bestand }}">{{ z.bestand|menge }}</td>
+          <td class="muted">{{ z.einheit }}</td>
+          <td class="muted" data-sort="{{ z.letzte_inventur.isoformat() if z.letzte_inventur else '' }}">{{ z.letzte_inventur.strftime('%d.%m.%Y') if z.letzte_inventur else '–' }}</td>
+          <td class="actions no-print">
+            <a class="btn small ghost" href="{{ url_for('lager_buchung_neu', art='Zugang', gruppe=z.gruppe, artikel_id=z.artikel.id) }}">+ Zugang</a>
+            <a class="btn small ghost" href="{{ url_for('lager_verlauf', gruppe=z.gruppe, artikel_id=z.artikel.id) }}">Verlauf</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="7">Keine Mittel gefunden.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if inventuren %}
+<div class="card">
+  <h2>Letzte Inventuren {{ lager_name(lager) if lager_name is defined }}</h2>
+  <ul class="plain-list">
+    {% for inv in inventuren %}
+    <li><a href="{{ url_for('inventur_detail', iid=inv.id) }}">{{ inv.bezeichnung }}</a> · Stichtag {{ inv.stichtag.strftime('%d.%m.%Y') }}
+      · <span class="pill {{ 'ok' if inv.status == 'abgeschlossen' else 'muted' }}">{{ inv.status }}</span>
+      {% if inv.status == 'abgeschlossen' %}· <a href="{{ url_for('inventur_differenzen', iid=inv.id) }}">Differenzliste</a>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Sicherung{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Sicherung</h1>
+  <form method="post" action="{{ url_for('sicherung_jetzt') }}" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn primary">Jetzt sichern</button>
+  </form>
+</div>
+
+<div class="card">
+  <p class="hint" style="margin-bottom: 14px;">
+    Jede Nacht ab 2 Uhr werden Daten, Berichte und Programm in eine ZIP-Datei gesichert. Behalten werden alle
+    Sicherungen der letzten 14 Tage, danach eine pro Woche (8 Wochen) und eine pro Monat (12 Monate).
+    „Wiederherstellen“ holt die Daten zurück, das Programm bleibt, wie es ist. Der aktuelle Stand wird vorher
+    automatisch gesichert.
+  </p>
+  {% if status.fehler %}<div class="flash flash-error">Letzte automatische Sicherung fehlgeschlagen: {{ status.fehler }}</div>{% endif %}
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Datum</th><th>Art</th><th class="num">Grösse</th><th></th></tr></thead>
+      <tbody>
+        {% for z in zeilen %}
+        <tr>
+          <td>{{ z.zeit.strftime('%d.%m.%Y %H:%M') }}</td>
+          <td><span class="pill muted">{{ z.art }}</span></td>
+          <td class="num">{{ '%.1f'|format(z.mb) }} MB</td>
+          <td class="actions">
+            <a class="btn small ghost" href="{{ url_for('sicherung_datei', name=z.name) }}">Herunterladen</a>
+            <form method="post" action="{{ url_for('sicherung_wiederherstellen') }}" class="inline-form"
+                  data-confirm="Alle Daten durch den Stand vom {{ z.zeit.strftime('%d.%m.%Y %H:%M') }} ersetzen? Was seither erfasst wurde, ist danach nicht mehr da. Der heutige Stand wird vorher gesichert.">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="name" value="{{ z.name }}">
+              <button type="submit" class="btn small ghost">Wiederherstellen</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="4">Noch keine Sicherung vorhanden.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card narrow">
+  <h2>Kopie per Mail</h2>
+  <p class="hint" style="margin-bottom: 14px;">
+    {% if gesendet %}Zuletzt gesendet am {{ gesendet.strftime('%d.%m.%Y %H:%M') }}.{% elif mail_bereit %}Noch nie gesendet.{% else %}Noch nicht eingerichtet.{% endif %}
+    Einmal pro Woche geht die neueste Sicherung an diese Adresse. Server und Port stehen in deinem Mailprogramm
+    beim Postausgangsserver (SMTP). Die ZIP-Datei enthält alle Betriebsdaten, schicke sie nur an dich selber.
+  </p>
+  {% if status.mail_fehler %}<div class="flash flash-error">Letzter Versand fehlgeschlagen: {{ status.mail_fehler }}</div>{% endif %}
+  <form method="post" action="{{ url_for('sicherung_mail') }}" class="stack-form" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fld"><label for="m-server">Postausgangsserver</label><input id="m-server" name="server" value="{{ mail.server }}"></div>
+    <div class="fld"><label for="m-port">Port (465 oder 587)</label><input id="m-port" name="port" inputmode="numeric" value="{{ mail.port or 465 }}"></div>
+    <div class="fld"><label for="m-benutzer">Benutzername (Anmeldung)</label><input id="m-benutzer" name="benutzer" value="{{ mail.benutzer }}"></div>
+    <div class="fld"><label for="m-passwort">Mail-Passwort</label><input id="m-passwort" name="passwort" type="password" autocomplete="new-password" placeholder="{{ 'gespeichert, leer lassen zum Behalten' if mail.passwort_da }}"></div>
+    <div class="fld"><label for="m-absender">Absenderadresse</label><input id="m-absender" name="absender" type="email" required value="{{ mail.absender if '@' in mail.absender else (mail.benutzer if '@' in mail.benutzer else '') }}"></div>
+    <div class="fld"><label for="m-empfaenger">Senden an</label><input id="m-empfaenger" name="empfaenger" type="email" value="{{ mail.empfaenger }}"></div>
+    <div class="form-actions"><button type="submit" class="btn primary">Speichern und jetzt senden</button></div>
+  </form>
+</div>
+
+<div class="card narrow">
+  <h2>Sicherung hochladen</h2>
+  <p class="hint" style="margin-bottom: 14px;">
+    Für eine Sicherung aus der Mail oder von einer anderen Synology. Sie wird geprüft und erscheint dann oben in
+    der Liste. Wie du nach einem Defekt alles neu aufsetzt, steht in jeder ZIP-Datei unter WIEDERHERSTELLEN.txt.
+  </p>
+  <form method="post" action="{{ url_for('sicherung_hochladen') }}" enctype="multipart/form-data" class="form-actions">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="file" name="datei" accept=".zip" required aria-label="Sicherung (ZIP-Datei)">
+    <button type="submit" class="btn ghost">Hochladen</button>
+  </form>
+</div>
+{% endblock %}

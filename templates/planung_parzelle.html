@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_planung_form.html" import felder, wann, menge_text, mischung_pill, mischung_liste %}
+{% block title %}Planung {{ p.anzeige }} {{ jahr }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ p.anzeige }} {{ jahr }} <small class="muted">Plan der Parzelle</small></h1>
+  <div class="form-actions no-print">
+    {% for k in kulturen %}<a href="{{ url_for('planung_kultur', jahr=jahr, kid=k.id) }}" class="btn ghost">Kulturplan {{ k.name }}</a>{% endfor %}
+    <a href="{{ url_for('planung', jahr=jahr) }}" class="btn ghost">Alle Kulturen</a>
+    <a href="{{ url_for('parzelle_detail', pid=p.id) }}" class="btn ghost">Parzelle</a>
+  </div>
+</div>
+<p class="hint">{{ '%.2f'|format(p.flaeche_ha or 0) }} ha · Kultur {{ jahr }}: {{ kulturen|map(attribute='name')|join(', ') or 'noch unbekannt' }}.
+  Was du hier änderst, gilt nur für diese Parzelle. Der Kulturplan bleibt gleich.</p>
+
+<div class="card">
+  <div class="table-scroll"><table>
+    <thead><tr><th>Wann</th><th>Art</th><th>Mittel</th><th class="num">Menge/ha</th><th class="num">Total</th><th>Herkunft</th><th></th></tr></thead>
+    <tbody>
+    {% for z in zeilen %}{% set m = z.m %}<tr{% if z.status == 'weggelassen' %} class="muted" style="text-decoration:line-through"{% endif %}>
+      <td>{{ wann(m) }}</td><td>{{ m.art }}</td><td>{{ m.mittel_name }} {{ mischung_pill(m) }}{% if m.bemerkung %} <span class="muted small">{{ m.bemerkung }}</span>{% endif %}</td>
+      <td class="num">{{ menge_text(m) }}</td>
+      <td class="num">{% if m.menge_pro_ha is not none and z.status != 'weggelassen' %}{{ (m.menge_pro_ha * (p.flaeche_ha or 0))|menge }} {{ m.einheit }}{% endif %}</td>
+      <td style="text-decoration:none">{% if z.status == 'Plan' %}<span class="muted">Kulturplan</span>{% else %}<span class="pill">{{ z.status }}</span>{% endif %}
+        {% if z.erledigt %}<span class="pill" style="background:#dfeedd">✓ erledigt {{ z.erledigt.datum|datum_de }}</span>
+          <form method="post" action="{{ url_for('planung_erledigt_zuruecksetzen', eid=z.erledigt.id) }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="zurueck" value="{{ request.path }}">
+            <button type="submit" class="btn small ghost" title="Wieder als offen markieren">↺</button>
+          </form>{% endif %}</td>
+      <td class="actions" style="text-decoration:none">
+        {% if z.status == 'Plan' %}
+          <details class="inline-details"><summary class="btn small ghost">Anpassen</summary>
+            <form method="post" action="{{ url_for('planung_parzelle_neu', jahr=jahr, pid=p.id) }}" class="form-row">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="ersetzt_id" value="{{ m.id }}">
+              {{ felder(auswahl, m) }}
+              <button type="submit" class="btn small primary">Für diese Parzelle speichern</button>
+            </form>
+          </details>
+          <form method="post" action="{{ url_for('planung_parzelle_neu', jahr=jahr, pid=p.id) }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="ersetzt_id" value="{{ m.id }}">
+            <input type="hidden" name="weglassen" value="1">
+            <button type="submit" class="btn small ghost">Hier weglassen</button>
+          </form>
+        {% else %}
+          {% if z.status != 'weggelassen' %}
+          <details class="inline-details"><summary class="btn small ghost">Ändern</summary>
+            <form method="post" action="{{ url_for('planung_bearbeiten', mid=z.anpassung.id) }}" class="form-row">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="zurueck" value="{{ request.path }}">
+              {{ felder(auswahl, m) }}
+              <button type="submit" class="btn small primary">Speichern</button>
+            </form>
+          </details>
+          {% endif %}
+          <form method="post" action="{{ url_for('planung_loeschen', mid=z.anpassung.id) }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="zurueck" value="{{ request.path }}">
+            <button type="submit" class="btn small danger-outline">{{ 'Löschen' if z.status == 'zusätzlich' else 'Wie Kulturplan' }}</button>
+          </form>
+        {% endif %}
+      </td>
+    </tr>{% else %}<tr class="empty-row"><td colspan="7">Für diese Parzelle ist {{ jahr }} nichts geplant.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="card">
+  <h2>Zusätzliche Massnahme oder Tankmischung nur für diese Parzelle</h2>
+  {{ mischung_liste(zeilen|map(attribute='m')|map(attribute='mischung')|select|unique|list) }}
+  <form method="post" action="{{ url_for('planung_parzelle_neu', jahr=jahr, pid=p.id) }}" class="form-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if kulturen %}<input type="hidden" name="kultur_id" value="{{ kulturen[0].id }}">{% endif %}
+    {{ felder(auswahl, mehrere=True) }}
+    <button type="submit" class="btn primary">Hinzufügen</button>
+  </form>
+</div>
+{% endblock %}

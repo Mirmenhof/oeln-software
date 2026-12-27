@@ -1,0 +1,53 @@
+{# Felder einer geplanten Massnahme (Mittel, Menge/ha, Monat, Zeitpunkt, Bemerkung) #}
+{% macro mittel_felder(auswahl, m=None, pflicht=True) %}
+  {% set gewaehlt = ('p' ~ m.psm_id) if m and m.psm_id else (('d' ~ m.duengemittel_id) if m and m.duengemittel_id else '') %}
+  <label class="fld">Mittel
+    <select name="mittel"{% if pflicht %} required{% endif %}>
+      <option value="">– wählen –</option>
+      <optgroup label="Pflanzenschutzmittel{% if auswahl.gefiltert %} für {{ auswahl.gefiltert|join(' und ') }}{% endif %}">
+        {% if m and m.psm_id and m.psm_id not in auswahl.psm_ids %}<option value="p{{ m.psm_id }}" selected>{{ m.mittel_name }} ({{ m.einheit }}){% if auswahl.gefiltert %} · ⚠ nicht zugelassen{% endif %}</option>{% endif %}
+        {% for x, hinweis in auswahl.psm %}<option value="p{{ x.id }}" {{ 'selected' if gewaehlt == 'p' ~ x.id }}>{{ x.name }} ({{ x.lagereinheit or 'l' }}){% if hinweis %} · {{ hinweis }}{% endif %}</option>{% endfor %}
+      </optgroup>
+      <optgroup label="Dünger (Blattdünger kommen in die Tankmischung)">
+        {% for x in auswahl.duenger if x.aktiv is not false or gewaehlt == 'd' ~ x.id %}<option value="d{{ x.id }}" {{ 'selected' if gewaehlt == 'd' ~ x.id }}>{{ x.name }}{% if x.typ == 'Blattdünger' %} · Blattdünger{% endif %} ({{ x.lagereinheit or 'kg' }})</option>{% endfor %}
+      </optgroup>
+    </select>
+  </label>
+  <label class="fld">Menge pro ha
+    <input name="menge_pro_ha" inputmode="decimal" size="7" value="{{ m.menge_pro_ha|menge if m and m.menge_pro_ha is not none else '' }}" placeholder="z.B. 1,5">
+  </label>
+{% endmacro %}
+
+{% macro felder(auswahl, m=None, mehrere=False) %}
+  {% if mehrere %}
+  <div class="plan-mittel-zeilen" style="display:flex; flex-direction:column; gap:8px; width:100%">
+    {% for i in range(6) %}<div class="form-row plan-mittel-zeile"{% if i > 0 %} hidden{% endif %}>{{ mittel_felder(auswahl, pflicht=(i == 0)) }}</div>{% endfor %}
+    <button type="button" class="btn small ghost" style="align-self:flex-start" onclick="var z=this.parentNode.querySelector('.plan-mittel-zeile[hidden]'); if (z) z.hidden=false; if (!this.parentNode.querySelector('.plan-mittel-zeile[hidden]')) this.hidden=true;">+ weiteres Mittel (Tankmischung)</button>
+  </div>
+  {% else %}
+  {{ mittel_felder(auswahl, m) }}
+  {% endif %}
+  <label class="fld">Monat
+    <select name="monat">
+      <option value="">–</option>
+      {% for n in PLAN_MONATE %}<option value="{{ loop.index }}" {{ 'selected' if m and m.monat == loop.index }}>{{ n }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="fld">Zeitpunkt / Stadium
+    <input name="zeitpunkt" size="14" maxlength="80" value="{{ m.zeitpunkt or '' if m else '' }}" placeholder="z.B. BBCH 31">
+  </label>
+  <label class="fld">Tankmischung
+    <input name="mischung" size="14" maxlength="40" list="plan-mischungen" value="{{ m.mischung or '' if m else '' }}" placeholder="Name, z.B. Herbst 1">
+  </label>
+  <label class="fld">Bemerkung
+    <input name="bemerkung" size="18" maxlength="300" value="{{ m.bemerkung or '' if m else '' }}">
+  </label>
+{% endmacro %}
+
+{% macro mischung_liste(namen) %}<datalist id="plan-mischungen">{% for n in namen %}<option value="{{ n }}">{% endfor %}</datalist>{% endmacro %}
+
+{% macro mischung_pill(m) %}{% if m.mischung %}<span class="pill" title="Tankmischung">🧪 {{ m.mischung }}</span>{% endif %}{% endmacro %}
+
+{% macro wann(m) %}{{ PLAN_MONATE[m.monat - 1] if m.monat else '' }}{% if m.monat and m.zeitpunkt %} · {% endif %}{{ m.zeitpunkt or '' }}{% if not m.monat and not m.zeitpunkt %}<span class="muted">–</span>{% endif %}{% endmacro %}
+
+{% macro menge_text(m) %}{% if m.menge_pro_ha is not none %}{{ m.menge_pro_ha|menge }} {{ m.einheit }}/ha{% else %}<span class="muted">–</span>{% endif %}{% endmacro %}

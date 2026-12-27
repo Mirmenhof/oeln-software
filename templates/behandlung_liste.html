@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Pflanzenschutz-Behandlungen{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Pflanzenschutz-Behandlungen</h1>
+  <a href="{{ url_for('behandlung_neu') }}" class="btn primary">Behandlung erfassen</a>
+</div>
+<p class="jahres-banner">{% if listen_jahr %}Nur <strong>{{ listen_jahr }}</strong> (Bewirtschaftungsjahr) · <a href="{{ url_for('behandlung_liste', jahr='alle') }}">alle Jahre anzeigen</a>{% else %}Alle Jahre · <a href="{{ url_for('behandlung_liste') }}">nur {{ bjahr() }}</a>{% endif %}</p>
+<div class="card">
+  <p class="hint" style="margin-bottom:14px;">Jede Behandlung bucht automatisch einen Verbrauch im Lager. Ändern oder Löschen passt den Verbrauch automatisch an.
+    Mittel derselben Fläche am gleichen Tag sind eine Behandlung (Tankmischung); jedes Mittel lässt sich einzeln bearbeiten.
+    {{ gruppen|length }} Behandlung{{ 'en' if gruppen|length != 1 }} mit {{ behandlungen|length }} Mittel-Einträgen, neueste zuerst.</p>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Datum</th><th>Parzelle</th><th>Kultur</th><th class="num">Fläche</th><th>Mittel</th><th class="num">pro ha</th><th class="num">Menge</th><th>Grund</th><th>Maschine</th><th>Person</th><th></th></tr></thead>
+      <tbody>
+        {% for g in gruppen %}{% for m in g.mittel %}{% set b = m.b %}
+        <tr class="{{ 'tm-erste' if loop.first else 'tm-folge' }}">
+          {% if loop.first %}
+          <td rowspan="{{ g.mittel|length }}">{{ g.datum.strftime('%d.%m.%Y') }}{% if g.tankmischung %}<br><span class="pill muted">Tankmischung</span>{% endif %}</td>
+          <td rowspan="{{ g.mittel|length }}">{% if g.parzelle %}<a href="{{ url_for('parzelle_detail', pid=g.parzelle.id) }}">{{ g.parzelle.anzeige }}</a>{% if not g.parzelle.ist_aktuell %} <span class="pill hist">hist.</span>{% endif %}{% else %}–{% endif %}</td>
+          <td rowspan="{{ g.mittel|length }}">{{ g.kultur.name if g.kultur else '–' }}{% if g.sorte %} <span class="muted">· {{ g.sorte.name }}</span>{% endif %}</td>
+          <td rowspan="{{ g.mittel|length }}" class="num">{{ (g.flaeche|menge ~ ' ha') if g.flaeche is not none else '–' }}</td>
+          {% endif %}
+          <td>{{ m.name }}</td>
+          <td class="num">{{ (m.dosis|menge ~ ' ' ~ m.einheit ~ '/ha') if m.dosis is not none else '–' }}</td>
+          <td class="num">{{ m.menge|menge }} {{ m.einheit }}</td>
+          <td>{{ m.grund or '–' }}</td>
+          {% if loop.first %}
+          <td rowspan="{{ g.mittel|length }}">{{ g.maschine or '–' }}</td>
+          <td rowspan="{{ g.mittel|length }}" class="muted">{{ g.person or '–' }}</td>
+          {% endif %}
+          <td class="actions">
+            <a href="{{ url_for('behandlung_bearbeiten', bid=b.id) }}" class="btn small ghost">Bearbeiten</a>
+            <form method="post" action="{{ url_for('behandlung_loeschen', bid=b.id) }}" class="inline-form" data-confirm="Mittel „{{ m.name }}“ aus dieser Behandlung löschen? Der Lagerverbrauch wird zurückgebucht.">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn small danger-outline">Löschen</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}{% else %}
+        <tr class="empty-row"><td colspan="11">Noch keine Behandlungen erfasst.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block title %}{{ art }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ art }} {{ 'bearbeiten' if modus == 'bearbeiten' else 'erfassen' }}</h1>
+  <a href="{{ url_for('arbeitsvorgang_detail', aid=vorgang.id) if vorgang else url_for('arbeitsvorgaenge_liste') }}" class="btn ghost">Abbrechen</a>
+</div>
+<form method="post" class="stack-form card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="fld-row">
+    <div class="fld"><label for="datum">Datum *</label>
+      <input type="date" id="datum" name="datum" required value="{{ werte.datum or '' }}"></div>
+    <div class="fld"><label for="arbeit">Arbeit</label>
+      <input type="text" id="arbeit" name="arbeit" list="arbeit-vorschlaege" placeholder="{{ vorschlaege[:3]|join(', ') }} …" value="{{ werte.arbeit or '' }}">
+      <datalist id="arbeit-vorschlaege">{% for v in vorschlaege %}<option value="{{ v }}">{% endfor %}</datalist></div>
+  </div>
+
+  <div class="fld">
+    <label>Parzelle(n) *</label>
+    <input type="search" id="parz-filter" placeholder="Filtern …">
+    <div class="parzellen-auswahl">
+      {% for p in parzellen %}
+      <label class="inline-check" data-text="{{ (p.anzeige ~ ' ' ~ (p.nutzungsart or ''))|lower }}"
+             data-von="{{ p.gueltig_von.isoformat() if p.gueltig_von else '' }}" data-bis="{{ p.gueltig_bis.isoformat() if p.gueltig_bis else '' }}"
+             data-unterbrueche="{% for u in p.unterbrueche %}{{ u.von.isoformat() }}/{{ u.bis.isoformat() }}{{ ';' if not loop.last }}{% endfor %}">
+        <input type="checkbox" name="parzellen" value="{{ p.id }}" data-ha="{{ p.flaeche_ha }}" {{ 'checked' if p.id|string in werte.parzellen_ids }}>
+        {{ p.anzeige }} <span class="muted">({{ p.flaeche_ha|ha4 }} ha{{ ', ' ~ p.nutzungsart if p.nutzungsart }}{% if p.ist_schlag %}, Schlag{% endif %}<span class="kultur-am" data-pid="{{ p.id }}"></span>{% if not p.ist_aktuell %}, {{ 'historisch' if ist_aufgegeben(p) else 'gültig' }} {{ parzelle_zeitraum(p) }}{% endif %})</span></label>
+      {% endfor %}
+    </div>
+    <span class="hint small" id="parz-summe">Es werden nur Parzellen angezeigt, die am gewählten Datum gültig sind.</span>
+  </div>
+
+  <div class="fld-row">
+    <div class="fld"><label for="flaeche_ha">Fläche (ha)</label>
+      <input type="text" inputmode="decimal" id="flaeche_ha" name="flaeche_ha" placeholder="leer = Summe der Parzellen" value="{{ werte.flaeche_ha if werte.flaeche_ha is not none else '' }}"></div>
+    {% if art == 'Bodenbearbeitung' %}
+    <div class="fld"><label for="tiefe_cm">Bearbeitungstiefe (cm)</label>
+      <input type="text" inputmode="decimal" id="tiefe_cm" name="tiefe_cm" placeholder="z. B. 25" value="{{ werte.tiefe_cm if werte.tiefe_cm is not none else '' }}"></div>
+    {% endif %}
+  </div>
+
+  {% if art in ('Aussaat', 'Ernte') %}
+  <div class="fld-row">
+    <div class="fld"><label for="kultur_id">Kultur{{ ' *' if art == 'Aussaat' }}</label>
+      <select id="kultur_id" name="kultur_id">
+        <option value="">– keine –</option>
+        {% for k in kulturen %}<option value="{{ k.id }}" {{ 'selected' if werte.kultur_id|string == k.id|string }}>{{ k.name }}</option>{% endfor %}
+      </select></div>
+    <div class="fld"><label for="sorte_id">Sorte</label>
+      <select id="sorte_id" name="sorte_id">
+        <option value="">– keine –</option>
+        {% for k in kulturen %}{% for so in k.sorten %}{% if so.aktiv or werte.sorte_id|string == so.id|string %}<option value="{{ so.id }}" data-kultur="{{ k.id }}" {{ 'selected' if werte.sorte_id|string == so.id|string }}>{{ so.name }}</option>{% endif %}{% endfor %}{% endfor %}
+      </select></div>
+  </div>
+  <div class="fld-row">
+    <div class="fld"><label for="menge">{{ menge_label }}</label>
+      <input type="text" inputmode="decimal" id="menge" name="menge" value="{{ werte.menge if werte.menge is not none else '' }}"></div>
+    <div class="fld"><label for="einheit">Einheit</label>
+      <input type="text" id="einheit" name="einheit" list="einheit-vorschlaege" value="{{ werte.einheit or '' }}">
+      <datalist id="einheit-vorschlaege">{% for e in einheiten %}<option value="{{ e }}">{% endfor %}</datalist></div>
+  </div>
+  {% if art == 'Aussaat' %}
+  <label class="toggle"><input type="checkbox" name="kultur_setzen" value="1" {{ 'checked' if werte.kultur_setzen }}>
+    als aktuelle Kultur der Parzelle(n) setzen (Kulturstart = Datum)</label>
+  <label class="toggle"><input type="checkbox" name="zwischenkultur" value="1" {{ 'checked' if werte.zwischenkultur in (True, 1, '1', 'True') }}>
+    als Zwischenkultur (z. B. Kunstwiese/Zwischenfutter vor der nächsten Hauptkultur; Gründüngung und Zwischenfutter gelten immer als Zwischenkultur)</label>
+  {% else %}
+  <label class="toggle"><input type="checkbox" name="kultur_abschliessen" value="1" {{ 'checked' if werte.kultur_abschliessen }}>
+    Kultur abschliessen (aktuelle Kultur und Kulturstart der Parzelle(n) leeren)</label>
+  {% endif %}
+  {% endif %}
+
+  <div class="fld-row">
+    <div class="fld"><label for="maschine_id">Maschine</label>
+      <select id="maschine_id" name="maschine_id">
+        <option value="">– keine –</option>
+        {% for m in maschinen %}<option value="{{ m.id }}" {{ 'selected' if werte.maschine_id|string == m.id|string }}>{{ m.name }}</option>{% endfor %}
+      </select></div>
+    <div class="fld"><label for="mitarbeiter_id">Mitarbeiter</label>
+      <select id="mitarbeiter_id" name="mitarbeiter_id">
+        <option value="">– keine Angabe –</option>
+        {% for m in mitarbeiter %}<option value="{{ m.id }}" {{ 'selected' if werte.mitarbeiter_id|string == m.id|string }}>{{ m.voller_name }}</option>{% endfor %}
+      </select></div>
+  </div>
+  <div class="fld"><label for="bemerkung">Bemerkung</label>
+    <textarea id="bemerkung" name="bemerkung" rows="3">{{ werte.bemerkung or '' }}</textarea></div>
+  <div class="form-actions">
+    <button type="submit" class="btn primary">Speichern</button>
+    <a href="{{ url_for('arbeitsvorgang_detail', aid=vorgang.id) if vorgang else url_for('arbeitsvorgaenge_liste') }}" class="btn ghost">Abbrechen</a>
+  </div>
+</form>
+<script>
+(function () {
+  var datum = document.getElementById("datum"), filter = document.getElementById("parz-filter"),
+      summe = document.getElementById("parz-summe"), flaeche = document.getElementById("flaeche_ha");
+  function gueltig(el, tag) {
+    if (!tag) return true;
+    if (el.dataset.von && tag < el.dataset.von) return false;
+    if (el.dataset.bis && tag > el.dataset.bis) return false;
+    return !(el.dataset.unterbrueche || "").split(";").some(function (u) { var t = u.split("/"); return t.length === 2 && tag >= t[0] && tag <= t[1]; });
+  }
+  function aktualisieren() {
+    var tag = datum.value, f = (filter.value || "").toLowerCase(), ha = 0, n = 0;
+    document.querySelectorAll(".parzellen-auswahl label").forEach(function (l) {
+      var cb = l.querySelector("input"), ok = gueltig(l, tag);
+      if (!ok && cb.checked) cb.checked = false;
+      l.style.display = ok && (!f || l.dataset.text.indexOf(f) >= 0 || cb.checked) ? "" : "none";
+      if (cb.checked) { ha += parseFloat(cb.dataset.ha || 0); n++; }
+    });
+    summe.textContent = n ? (n + " Parzelle(n), " + ha.toFixed(2) + " ha") : "Es werden nur Parzellen angezeigt, die am gewählten Datum gültig sind.";
+    flaeche.placeholder = n ? "leer = " + ha.toFixed(4) + " ha (Summe)" : "leer = Summe der Parzellen";
+  }
+  datum.addEventListener("change", aktualisieren); filter.addEventListener("input", aktualisieren);
+  document.querySelectorAll(".parzellen-auswahl input").forEach(function (cb) { cb.addEventListener("change", aktualisieren); });
+  aktualisieren();
+  var ku = document.getElementById("kultur_id"), so = document.getElementById("sorte_id");
+  if (ku && so) {
+    var sortenFiltern = function () {
+      var k = ku.value, n = 0;
+      Array.prototype.forEach.call(so.options, function (o) {
+        if (!o.value) return;
+        var ok = !!k && o.dataset.kultur === k;
+        o.hidden = !ok; o.disabled = !ok; if (ok) n++;
+        if (!ok && o.selected) so.value = "";
+      });
+      so.disabled = !k || n === 0;
+      so.options[0].textContent = !k ? "– zuerst Kultur wählen –" : (n ? "– keine –" : "– keine Sorten erfasst –");
+    };
+    ku.addEventListener("change", sortenFiltern); sortenFiltern();
+  }
+
+  // Vorbelegung Kultur/Sorte aus der Kultur der Parzelle(n) am Datum (Wunsch 13.12.2026).
+  // Nur leere oder automatisch gesetzte Felder werden gefüllt – eine eigene Wahl bleibt.
+  (function () {
+    var ku = document.getElementById("kultur_id"), so = document.getElementById("sorte_id");
+    if (!ku || !so) return;
+    var auto = {ku: false, so: false}, nr = 0;
+    ku.addEventListener("change", function (e) { if (e.isTrusted) auto.ku = false; });
+    so.addEventListener("change", function (e) { if (e.isTrusted) auto.so = false; });
+    window.kulturVorschlagLaden = function (ids, tag) {
+      if (!ids.length || !tag) return;
+      var n = ++nr, q = ids.map(function (i) { return "parzelle=" + encodeURIComponent(i); }).join("&");
+      fetch("{{ url_for('api_kultur_vorschlag') }}?" + q + "&datum=" + encodeURIComponent(tag), {credentials: "same-origin"})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (n !== nr || !j.kultur_id) return;
+          if (!ku.value || auto.ku) {
+            if (ku.value !== String(j.kultur_id)) { ku.value = String(j.kultur_id); ku.dispatchEvent(new Event("change")); }
+            auto.ku = true;
+          }
+          if (ku.value === String(j.kultur_id) && j.sorte_id && (!so.value || auto.so)) {
+            so.value = String(j.sorte_id); so.dispatchEvent(new Event("change")); auto.so = true;
+          }
+        }).catch(function () {});
+    };
+  })();
+  function vorschlag() {
+    var ids = Array.prototype.map.call(document.querySelectorAll(".parzellen-auswahl input:checked"), function (cb) { return cb.value; });
+    window.kulturVorschlagLaden(ids, datum.value);
+  }
+  // Kultur am gewählten Datum hinter jeder Parzelle (statt des festen Stammdaten-Felds)
+  var kulturNr = 0;
+  function kulturenZeigen() {
+    if (!datum.value) return;
+    var n = ++kulturNr;
+    fetch("{{ url_for('api_kulturen_am') }}?datum=" + encodeURIComponent(datum.value), {credentials: "same-origin"})
+      .then(function (r) { return r.json(); })
+      .then(function (k) {
+        if (n !== kulturNr) return;
+        document.querySelectorAll(".parzellen-auswahl .kultur-am").forEach(function (s) {
+          var l = s.closest("label"), name = k[s.dataset.pid] || "";
+          s.textContent = name ? ", " + name : "";
+          if (l.dataset.basis === undefined) l.dataset.basis = l.dataset.text;
+          l.dataset.text = l.dataset.basis + " " + name.toLowerCase();
+        });
+      }).catch(function () {});
+  }
+  datum.addEventListener("change", kulturenZeigen); kulturenZeigen();
+  datum.addEventListener("change", vorschlag);
+  document.querySelectorAll(".parzellen-auswahl input").forEach(function (cb) { cb.addEventListener("change", vorschlag); });
+  vorschlag();
+})();
+</script>
+{% endblock %}

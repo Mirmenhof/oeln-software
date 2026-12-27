@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Differenzliste {{ inv.bezeichnung }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Inventurdifferenzen</h1>
+    <p class="hint">{{ inv.bezeichnung }} · {% if lager_name is defined %}Lager <strong>{{ lager_name(inv.bewirtschafter_id) }}</strong> ·{% endif %} Stichtag {{ inv.stichtag.strftime('%d.%m.%Y') }} ·
+      <span class="pill {{ 'ok' if inv.status == 'abgeschlossen' else 'muted' }}">{{ inv.status }}</span>
+      {% if inv.status == 'offen' %}<span class="hint small">— vorläufig, Soll wird erst beim Abschluss festgeschrieben</span>{% endif %}</p>
+  </div>
+  <div class="form-actions no-print">
+    <a href="{{ url_for('inventur_differenzen_csv', iid=inv.id, gruppe=gruppe) }}" class="btn ghost">CSV (Excel)</a>
+    <button type="button" class="btn ghost" onclick="window.print()">Drucken</button>
+    <a href="{{ url_for('inventur_detail', iid=inv.id) }}" class="btn ghost">Zur Zählliste</a>
+  </div>
+</div>
+<div class="card">
+  <form method="get" class="filter-bar no-print">
+    <select name="gruppe" onchange="this.form.submit()">
+      <option value="">Alle Gruppen</option>
+      {% for k, v in LAGER_GRUPPEN.items() %}<option value="{{ k }}" {{ 'selected' if gruppe == k }}>{{ v }}</option>{% endfor %}
+    </select>
+    <label class="inline-check"><input type="checkbox" name="nur_diff" value="1" {{ 'checked' if nur_diff }} onchange="this.form.submit()"> nur Positionen mit Differenz</label>
+  </form>
+  <p class="hint small no-print" style="margin-bottom:10px;">Spaltenköpfe anklicken zum Sortieren. Rot = Fehlmenge (weniger gezählt als Soll), grün = Mehrmenge. Fett = Abweichung über 10 %.</p>
+  <div class="table-scroll">
+    <table class="sortable">
+      <thead><tr><th>Mittel</th><th>W-Nr.</th><th>Gruppe</th><th>Einheit</th><th class="num">Soll</th><th class="num">Ist</th><th class="num">Differenz</th><th class="num">Differenz %</th></tr></thead>
+      <tbody>
+        {% for z in zeilen %}
+        {% set gross = z.prozent is not none and (z.prozent > 10 or z.prozent < -10) or (z.prozent is none and z.differenz and z.differenz|abs > 1e-9) %}
+        <tr class="{{ 'diff-gross' if gross }}">
+          <td>{{ z.name }}</td>
+          <td class="muted small">{{ w_nummer(z.gruppe, z.pos.artikel_id) or '–' }}</td>
+          <td class="muted">{{ z.gruppe_name }}</td>
+          <td class="muted">{{ z.einheit }}</td>
+          <td class="num" data-sort="{{ z.soll }}">{{ z.soll|menge }}</td>
+          <td class="num" data-sort="{{ z.ist if z.ist is not none else '' }}">{{ z.ist|menge }}</td>
+          <td class="num {{ 'diff-neg' if z.differenz is not none and z.differenz < -1e-9 else ('diff-pos' if z.differenz is not none and z.differenz > 1e-9 else '') }}" data-sort="{{ z.differenz if z.differenz is not none else '' }}">{{ z.differenz|menge }}</td>
+          <td class="num" data-sort="{{ z.prozent if z.prozent is not none else '' }}">{{ ('%.1f %%'|format(z.prozent)) if z.prozent is not none else ('neu' if z.differenz and z.differenz > 1e-9 else '–') }}</td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="8">Keine Positionen{{ ' mit Differenz' if nur_diff }}.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

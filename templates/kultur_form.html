@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Kultur bearbeiten' if modus == 'bearbeiten' else 'Kultur anlegen' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'Kultur bearbeiten' if modus == 'bearbeiten' else 'Kultur anlegen' }}</h1>
+</div>
+<div class="card narrow">
+  <form method="post" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fld">
+      <label for="name">Name</label>
+      <input type="text" id="name" name="name" required placeholder="z. B. Winterweizen"
+             value="{{ (kultur.name if kultur else name) or '' }}">
+    </div>
+    <div class="fld">
+      <label for="gruppe">Gruppe</label>
+      <input type="text" id="gruppe" name="gruppe" placeholder="z. B. Getreide, Hackfrüchte, Futterbau"
+             value="{{ (kultur.gruppe if kultur else gruppe) or '' }}">
+    </div>
+    <div class="fld">
+      <label for="bemerkung">Bemerkung</label>
+      <textarea id="bemerkung" name="bemerkung" rows="3">{{ (kultur.bemerkung if kultur else bemerkung) or '' }}</textarea>
+    </div>
+    {% set dauer = request.form.get('kulturdauer_wochen') if request.method == 'POST' else (kultur.kulturdauer_wochen if kultur else none) %}
+    {% set ist_dauer = (request.form.get('dauerkultur') == '1') if request.method == 'POST' else (kultur.dauerkultur if kultur else false) %}
+    <div class="fld-row" style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-end">
+      <div class="fld" style="flex:1; min-width:160px">
+        <label for="kulturdauer_wochen">Kulturdauer (Wochen)</label>
+        <input type="text" inputmode="numeric" id="kulturdauer_wochen" name="kulturdauer_wochen" placeholder="z. B. 8"
+               value="{{ dauer if dauer is not none else '' }}">
+      </div>
+      <label class="fld" style="flex:1; min-width:160px; display:flex; gap:8px; align-items:center">
+        <input type="checkbox" name="dauerkultur" value="1" {{ 'checked' if ist_dauer }}> Dauerkultur
+      </label>
+    </div>
+    <p class="hint small" style="margin-top:-4px">Ungefähr von der Saat bis zur Ernte. Die Zeitlinie zeigt damit, wie lange eine laufende Kultur noch etwa auf dem Feld steht. Dauerkulturen (z. B. Obst, Spargel) laufen ohne Ende weiter.</p>
+    <fieldset class="fld" style="border:1px solid var(--line, #ddd); border-radius:8px; padding:10px 12px">
+      <legend class="small">Düngungsnorm (Soll) in kg/ha – leer = nicht hinterlegt</legend>
+      <div class="fld-row" style="display:flex; gap:8px; flex-wrap:wrap">
+        {% for feld, label in (('norm_n', 'N'), ('norm_p2o5', 'P₂O₅'), ('norm_k2o', 'K₂O'), ('norm_mg', 'Mg')) %}
+        {% set wert = request.form.get(feld) if request.method == 'POST' else (kultur[feld] if kultur else none) %}
+        <div class="fld" style="flex:1; min-width:90px"><label for="{{ feld }}">{{ label }}</label>
+          <input type="text" inputmode="decimal" id="{{ feld }}" name="{{ feld }}" value="{{ ('%g'|format(wert) if wert is number else wert) if wert is not none else '' }}"></div>
+        {% endfor %}
+      </div>
+      <label for="norm_quelle" class="small">Quelle / Bezug</label>
+      <input type="text" id="norm_quelle" name="norm_quelle" maxlength="200" placeholder="z. B. GRUD 2017 Tab. 9, Referenzertrag 60 dt/ha"
+             value="{{ (request.form.get('norm_quelle') if request.method == 'POST' else (kultur.norm_quelle if kultur else '')) or '' }}">
+      <p class="hint small">Wird bei den Düngungen als Soll angezeigt. P₂O₅ und K₂O werden mit dem Korrekturfaktor der gültigen Bodenprobe angepasst.
+        Die Normen gelten für den Referenzertrag; bei deutlich anderem Ertrag selbst anpassen.</p>
+    </fieldset>
+    <div class="form-actions">
+      <button type="submit" class="btn primary">{{ 'Änderungen speichern' if modus == 'bearbeiten' else 'Kultur anlegen' }}</button>
+      <a href="{{ url_for('kulturen_liste') }}" class="btn ghost">Abbrechen</a>
+    </div>
+  </form>
+</div>
+
+{% if kultur %}
+<div class="card" id="sorten">
+  <h2>Sorten von „{{ kultur.name }}“</h2>
+  <p class="hint" style="margin-bottom:12px;">Sorten können bei Behandlungen und Düngungen zusätzlich zur Kultur gewählt werden.
+    Verwendete Sorten lassen sich nicht löschen, aber auf „inaktiv“ setzen (erscheinen dann nicht mehr in der Auswahl).</p>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Sorte</th><th>Bemerkung</th><th>Aktiv</th><th></th></tr></thead>
+      <tbody>
+        {% for s in kultur.sorten %}
+        <tr>
+          <td colspan="3">
+            <form method="post" action="{{ url_for('sorte_bearbeiten', sid=s.id) }}" class="sorte-zeile" id="sorte-{{ s.id }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="text" name="sorte_name" value="{{ s.name }}" required aria-label="Name der Sorte">
+              <input type="text" name="sorte_bemerkung" value="{{ s.bemerkung or '' }}" placeholder="Bemerkung" aria-label="Bemerkung">
+              <label class="inline-check"><input type="checkbox" name="sorte_aktiv" {{ 'checked' if s.aktiv }}> aktiv</label>
+              <button type="submit" class="btn small ghost">Speichern</button>
+            </form>
+          </td>
+          <td class="actions">
+            <form method="post" action="{{ url_for('sorte_loeschen', sid=s.id) }}" class="inline-form" data-confirm="Sorte „{{ s.name }}“ löschen?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn small danger-outline">Löschen</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="4">Noch keine Sorten erfasst.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <form method="post" action="{{ url_for('sorte_neu', kid=kultur.id) }}" class="sorte-zeile neu">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="text" name="sorte_name" required placeholder="Neue Sorte, z. B. Montalbano" aria-label="Name der neuen Sorte">
+    <input type="text" name="sorte_bemerkung" placeholder="Bemerkung (optional)" aria-label="Bemerkung">
+    <label class="inline-check"><input type="checkbox" name="sorte_aktiv" checked> aktiv</label>
+    <button type="submit" class="btn small primary">Sorte hinzufügen</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

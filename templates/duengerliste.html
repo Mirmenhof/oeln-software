@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Düngerliste {{ jahr }}{% endblock %}
+{% macro liste(t, titel) %}
+<div class="card">
+  <h2>{{ titel }}: Total je Dünger</h2>
+  <div class="table-scroll"><table class="eintraege">
+    <thead><tr><th>Dünger</th><th>Typ</th><th class="num">Anzahl</th><th class="num">Menge total</th>
+      {% for _k, l in naehrstoffe %}<th class="num">{{ l }} kg</th>{% endfor %}</tr></thead>
+    <tbody>{% for g in t.je_duenger %}<tr><td>{{ g.dm.name }}{% if g.offen %} <span class="warn small">?</span>{% endif %}</td><td>{{ g.dm.typ }}</td>
+      <td class="num">{{ g.anzahl }}</td><td class="num">{{ g.menge|menge }} {{ g.einheit }}</td>
+      {% for k, _l in naehrstoffe %}<td class="num">{{ '%.1f'|format(g.kg[k]) }}</td>{% endfor %}</tr>
+      {% else %}<tr><td colspan="8" class="muted">Keine Einträge in {{ jahr }}.</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td colspan="4"><strong>Total {{ jahr }}</strong></td>
+      {% for k, _l in naehrstoffe %}<td class="num"><strong>{{ '%.1f'|format(t.total[k]) }}</strong></td>{% endfor %}</tr></tfoot>
+  </table></div>
+</div>
+
+<div class="card">
+  <h2>{{ titel }}: alle Gaben ({{ t.zeilen|length }})</h2>
+  <div class="table-scroll"><table class="eintraege sortable">
+    <thead><tr><th>Datum</th><th>Parzelle</th><th>Kultur</th><th>Dünger</th><th class="num">Fläche</th><th class="num">Menge/ha</th><th class="num">Menge total</th>
+      {% for _k, l in naehrstoffe %}<th class="num">{{ l }} kg</th>{% endfor %}</tr></thead>
+    <tbody>{% for z in t.zeilen %}{% set d = z.d %}<tr>
+      <td data-sort="{{ d.datum.isoformat() }}">{{ d.datum|datum_de }}</td>
+      <td>{% if d.parzelle %}<a href="{{ url_for('parzelle_detail', pid=d.parzelle.id) }}">{{ d.parzelle.anzeige }}</a>{% else %}–{% endif %}</td>
+      <td>{{ d.kultur.name if d.kultur else '–' }}</td>
+      <td><a href="{{ url_for('duengung_bearbeiten', did=d.id) }}">{{ z.dm.name }}</a></td>
+      <td class="num">{{ d.flaeche_ha|menge ~ ' ha' if d.flaeche_ha else '–' }}</td>
+      <td class="num">{{ (d.menge_pro_ha|menge ~ ' ' ~ z.einheit) if d.menge_pro_ha is not none else '–' }}</td>
+      <td class="num">{{ d.menge|menge }} {{ z.einheit }}</td>
+      {% for k, _l in naehrstoffe %}<td class="num" data-sort="{{ z.kg[k] or 0 }}">{{ '%.1f'|format(z.kg[k]) if z.kg[k] is not none else '?' }}</td>{% endfor %}
+    </tr>{% endfor %}</tbody>
+    <tfoot><tr><td colspan="7"><strong>Total</strong></td>
+      {% for k, _l in naehrstoffe %}<td class="num"><strong>{{ '%.1f'|format(t.total[k]) }}</strong></td>{% endfor %}</tr></tfoot>
+  </table></div>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1>Düngerliste {{ jahr }}</h1>
+  <div class="form-actions no-print">
+    <a href="{{ url_for('auswertungen', jahr=jahr) }}" class="btn ghost">Auswertungen</a>
+    <a href="{{ url_for('duengerliste_route', jahr=jahr, format='csv') }}" class="btn ghost">als CSV (ohne Hofdünger)</a>
+    <a href="{{ url_for('duengerliste_route', jahr=jahr, format='csv', teil='hof') }}" class="btn ghost">Hofdünger als CSV</a>
+    <button type="button" class="btn primary" onclick="window.print()">Drucken / PDF</button>
+  </div>
+</div>
+<p class="hint">Düngungen vom 01.01. bis 31.12.{{ jahr }}: zuerst ohne Gülle und Mist, unten die Hofdünger. Nährstoffe in kg (Gesamtmenge aus Menge × Gehalt).</p>
+{% if unbekannt %}<p class="hint warn">{{ unbekannt }} Düngung(en) ohne berechenbaren Gehalt (Einheit fehlt) – deren Nährstoffe fehlen im Total.</p>{% endif %}
+
+{{ liste({'je_duenger': je_duenger, 'zeilen': zeilen, 'total': total}, 'Mineral- und übrige Dünger') }}
+
+<h2 style="margin-top:28px">Hofdünger</h2>
+<p class="hint">Gülle und Mist vom 01.01. bis 31.12.{{ jahr }}.</p>
+{% if hof.unbekannt %}<p class="hint warn">{{ hof.unbekannt }} Hofdünger-Gabe(n) ohne berechenbaren Gehalt – deren Nährstoffe fehlen im Total.</p>{% endif %}
+{{ liste(hof, 'Hofdünger') }}
+{% endblock %}

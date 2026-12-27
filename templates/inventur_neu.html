@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Neue Inventur{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Neue Inventur starten</h1></div>
+<div class="card narrow">
+  <form method="post" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if lager_liste is defined and lager_liste()|length > 1 %}<div class="fld">
+      <label for="lager">Lager von</label>
+      <select id="lager" name="lager" required>
+        {% for i, name in lager_liste() %}<option value="{{ i or 0 }}" {{ 'selected' if werte.lager|string == (i or 0)|string }}>{{ name }}</option>{% endfor %}
+      </select>
+    </div>{% endif %}
+    <div class="fld-row">
+      <div class="fld">
+        <label for="bezeichnung">Bezeichnung</label>
+        <input type="text" id="bezeichnung" name="bezeichnung" value="{{ werte.bezeichnung or '' }}" placeholder="z. B. Inventur 2026">
+      </div>
+      <div class="fld">
+        <label for="stichtag">Stichtag</label>
+        <input type="date" id="stichtag" name="stichtag" required value="{{ werte.stichtag or '' }}">
+      </div>
+    </div>
+    <div class="fld">
+      <label>Umfang</label>
+      {% for k, v in LAGER_GRUPPEN.items() %}
+      <label class="inline-check"><input type="checkbox" name="gruppe_{{ k }}" {{ 'checked' if werte['gruppe_' ~ k] }}> {{ v }}</label>
+      {% endfor %}
+      <span class="hint small">Düngemittel, die als „nicht inventarisiert“ markiert sind (standardmässig Gülle und Mist), werden nicht aufgenommen.</span>
+    </div>
+    <p class="hint small">Der Soll-Bestand wird per Stichtag berechnet: Bewegungen bis und mit Stichtag zählen noch dazu.
+      Verbräuche/Zugänge nach dem Stichtag laufen auf den neuen Anfangsbestand.</p>
+    <div class="form-actions">
+      <button type="submit" class="btn primary">Inventur anlegen</button>
+      <a href="{{ url_for('inventur_liste') }}" class="btn ghost">Abbrechen</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

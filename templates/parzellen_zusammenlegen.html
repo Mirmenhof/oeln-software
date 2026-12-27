@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Parzellen zusammenlegen{% endblock %}
+{% block content %}
+{% include "_karte_assets.html" %}
+<div class="page-head">
+  <h1>{{ 'Teilung rückgängig: ' ~ vorlage.anzeige ~ ' wieder zusammenführen' if vorlage else 'Parzellen zusammenlegen' }}</h1>
+  <a href="{{ url_for('parzellen_liste') }}" class="btn ghost">Abbrechen</a>
+</div>
+<div class="card anleitung" style="margin-bottom:14px">
+  <strong>So geht's:</strong>
+  <ol class="kompakt">
+    <li>Links mindestens <strong>2 Parzellen ankreuzen</strong>, die zu einer werden sollen.</li>
+    <li>Name, Nummer, Nutzungsart und Fläche (Summe) werden von der <strong>ersten angekreuzten</strong> Parzelle übernommen – bei Bedarf ändern.</li>
+    <li>Datum prüfen und unten auf <strong>„Zusammenlegen“</strong> klicken.</li>
+  </ol>
+</div>
+<p class="hint" style="margin-bottom:14px">Die gewählten Parzellen werden am Datum <strong>historisch</strong> (gültig bis zum Vortag), die neue Parzelle gilt ab dem Datum.
+  {% if vorlage %}Name, Nummer, Grenze und Angaben sind aus der ursprünglichen Parzelle „{{ vorlage.anzeige }}“ (gültig {{ parzelle_zeitraum(vorlage) }}) vorausgefüllt — bei Bedarf anpassen.{% endif %}
+  Bisherige Behandlungen/Düngungen bleiben bei den historischen Parzellen.</p>
+<form method="post" class="stack-form" id="zl-form" novalidate data-fest="{{ 1 if (vorlage or request.method == 'POST') else 0 }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if vorlage %}<input type="hidden" name="vorlage" value="{{ request.values.get('vorlage') }}">{% endif %}
+  <div class="parz-grid">
+    <div class="stack-form">
+      <div class="card" style="margin:0">
+        <div class="fld">
+          <label for="datum">Datum der Zusammenlegung (erster Tag der neuen Parzelle) *</label>
+          <input type="date" id="datum" name="datum" required value="{{ datum }}">
+        </div>
+        <div class="fld" style="margin-top:12px">
+          <label>Zusammenzulegende aktuelle Parzellen (mind. 2) *</label>
+          <input type="search" id="quellen-filter" placeholder="Filtern …">
+          <div class="quellen-liste">
+            {% for q in aktuelle %}
+            <label class="inline-check" data-text="{{ (q.anzeige ~ ' ' ~ (q.nutzungsart or ''))|lower }}">
+              <input type="checkbox" name="quellen" value="{{ q.id }}" data-ha="{{ q.flaeche_ha }}"
+                     data-name="{{ q.name }}" data-nummer="{{ q.nummer or '' }}" data-nutzungsart="{{ q.nutzungsart or '' }}" {{ 'checked' if q.id in gewaehlt }}>
+              {{ q.anzeige }} <span class="muted">({{ q.flaeche_ha|ha4 }} ha{{ ', ' ~ q.nutzungsart if q.nutzungsart }})</span></label>
+            {% else %}<span class="hint">Keine aktuellen Parzellen vorhanden.</span>{% endfor %}
+          </div>
+          <span class="summen-zeile" id="quellen-summe"></span>
+        </div>
+      </div>
+      <div class="card" style="margin:0">
+        <h2 style="margin-bottom:10px">Neue Parzelle</h2>
+        <div class="stack-form">
+          {% set zeige_gueltig_von = false %}{% set von_text = 'ab Datum der Zusammenlegung' %}
+          {% include "_parzelle_felder.html" %}
+          <div class="flash flash-error" id="zl-fehler" hidden></div>
+          <div class="form-actions">
+            <button type="submit" class="btn primary">Zusammenlegen</button>
+            <a href="{{ url_for('parzellen_liste') }}" class="btn ghost">Abbrechen</a>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="margin:0">
+      <h2 style="margin-bottom:8px">Schlaggrenze der neuen Parzelle</h2>
+      {% include "_parzelle_karte_editor.html" %}
+    </div>
+  </div>
+</form>
+<script>
+  (function () {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll("input[name=quellen]")),
+        out = document.getElementById("quellen-summe"), fl = document.getElementById("flaeche_ha"),
+        filt = document.getElementById("quellen-filter"), form = document.getElementById("zl-form"),
+        fehlerBox = document.getElementById("zl-fehler"),
+        nameIn = document.getElementById("name"), nrIn = document.getElementById("nummer"),
+        nutzIn = document.getElementById("nutzungsart");
+    var reihenfolge = boxes.filter(function (b) { return b.checked; });   // Klick-Reihenfolge
+    // Felder, die der Benutzer selbst geändert hat, werden nicht mehr überschrieben
+    var fest = form.dataset.fest === "1";   // Vorlage bzw. nach Fehler erneut angezeigt: Eingaben behalten
+    var vonHand = { name: fest && !!nameIn.value, nummer: fest && !!nrIn.value, nutzungsart: fest && !!nutzIn.value, flaeche: fest && !!fl.value };
+    var auto = {};
+    [["name", nameIn], ["nummer", nrIn], ["nutzungsart", nutzIn], ["flaeche", fl]].forEach(function (x) {
+      x[1].addEventListener("input", function () { if (x[1].value !== auto[x[0]]) vonHand[x[0]] = true; });
+      x[1].addEventListener("change", function () { if (x[1].value !== auto[x[0]]) vonHand[x[0]] = true; });
+    });
+    function setze(k, el, wert) {
+      if (vonHand[k]) return;
+      el.value = wert; auto[k] = el.value;
+      if (k === "nutzungsart") el.dispatchEvent(new Event("change"));
+    }
+    function zahl(x) { var n = parseFloat(String(x).replace(",", ".")); return isNaN(n) ? 0 : n; }
+    function upd() {
+      var s = 0, n = reihenfolge.length;
+      reihenfolge.forEach(function (b) { s += zahl(b.dataset.ha); });
+      var erste = reihenfolge[0];
+      if (erste) {
+        setze("name", nameIn, erste.dataset.name);
+        setze("nummer", nrIn, erste.dataset.nummer);
+        if ([].some.call(nutzIn.options, function (o) { return o.value === erste.dataset.nutzungsart; }))
+          setze("nutzungsart", nutzIn, erste.dataset.nutzungsart);
+      }
+      if (n >= 1) setze("flaeche", fl, s.toFixed(4));
+      var diff = fl.value ? Math.round((zahl(fl.value) - s) * 10000) / 10000 : 0;
+      out.textContent = n + " gewählt, zusammen " + s.toFixed(4) + " ha" +
+        (n < 2 ? " — noch mindestens " + (2 - n) + " ankreuzen" : "") +
+        (n >= 2 && fl.value && Math.abs(diff) >= 0.0001 ? " — neue Parzelle weicht um " + (diff > 0 ? "+" : "") + diff.toFixed(4) + " ha ab" : "");
+      out.classList.toggle("warn", n < 2 || (fl.value !== "" && Math.abs(diff) >= 0.0001));
+      if (n >= 2) fehlerBox.hidden = true;
+    }
+    boxes.forEach(function (b) {
+      b.addEventListener("change", function () {
+        reihenfolge = reihenfolge.filter(function (x) { return x !== b; });
+        if (b.checked) reihenfolge.push(b);
+        upd();
+      });
+    });
+    fl.addEventListener("input", upd); upd();
+    filt.addEventListener("input", function () {
+      var q = filt.value.toLowerCase();
+      document.querySelectorAll(".quellen-liste label").forEach(function (l) { l.hidden = q && l.dataset.text.indexOf(q) === -1 && !l.querySelector("input").checked; });
+    });
+    form.addEventListener("submit", function (e) {
+      var fehler = [];
+      if (reihenfolge.length < 2) fehler.push("Bitte mindestens 2 Parzellen ankreuzen (gewählt: " + reihenfolge.length + ").");
+      if (!document.getElementById("datum").value) fehler.push("Datum fehlt.");
+      if (!nameIn.value.trim()) fehler.push("Name der neuen Parzelle fehlt.");
+      if (!nrIn.value.trim()) fehler.push("Nummer der neuen Parzelle fehlt.");
+      if (!nutzIn.value) fehler.push("Nutzungsart wählen.");
+      if (!(zahl(fl.value) > 0)) fehler.push("Fläche (ha) angeben.");
+      if (fehler.length) {
+        e.preventDefault();
+        fehlerBox.innerHTML = ""; fehler.forEach(function (t) { var d = document.createElement("div"); d.textContent = t; fehlerBox.appendChild(d); });
+        fehlerBox.hidden = false; fehlerBox.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  })();
+</script>
+{% endblock %}

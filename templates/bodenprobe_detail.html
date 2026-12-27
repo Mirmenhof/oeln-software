@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_klasse.html" import klasse %}
+{% block title %}Bodenprobe {{ b.datum|datum_de }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Bodenprobe vom {{ b.datum|datum_de }}</h1>
+  <div class="form-actions">
+    <a href="{{ url_for('bodenprobe_bearbeiten', bid=b.id) }}" class="btn primary">Bearbeiten</a>
+    {% if b.bericht_datei %}<a href="{{ url_for('bodenprobe_bericht', bid=b.id) }}" target="_blank" class="btn ghost">Laborbericht öffnen</a>{% endif %}
+    <a href="{{ url_for('bodenproben_liste') }}" class="btn ghost">Zur Liste</a>
+  </div>
+</div>
+<div class="parz-grid">
+  <div class="card" style="margin:0">
+    <h2 style="margin-bottom:10px">Angaben</h2>
+    <dl class="attr-grid">
+      <dt>Parzelle(n)</dt><dd>{% for q in b.parzellen %}<a href="{{ url_for('parzelle_detail', pid=q.id) }}">{{ q.anzeige }}</a> <span class="muted">({{ q.flaeche_ha|ha4 }} ha)</span>{{ ', ' if not loop.last }}{% endfor %}
+        {% if b.parzellen|length > 1 %}<br><span class="muted">zusammen {{ '%.2f'|format(b.flaeche_ha) }} ha</span>{% endif %}</dd>
+      <dt>Labor</dt><dd>{{ b.labor or '–' }}</dd>
+      <dt>Proben-Nr.</dt><dd>{{ b.probennummer or '–' }}</dd>
+      <dt>Tiefe</dt><dd>{{ b.tiefe_text }}</dd>
+      <dt>Bodenart</dt><dd>{{ b.bodenart or '–' }}</dd>
+      <dt>Tongehalt</dt><dd>{{ (b.ton_prozent ~ ' %') if b.ton_prozent is not none else '–' }}</dd>
+      <dt>Humus</dt><dd>{{ (b.humus_prozent ~ ' %') if b.humus_prozent is not none else '–' }}</dd>
+      <dt>pH (H₂O)</dt><dd>{{ b.ph if b.ph is not none else '–' }}</dd>
+      <dt>Kalkbedarf</dt><dd>{{ b.kalkbedarf or '–' }}</dd>
+      <dt>Nächste Probe</dt><dd>bis {{ plus_jahre(b.datum, 10)|datum_de }} <span class="muted">(ÖLN: alle 10 Jahre)</span></dd>
+      <dt>Bemerkung</dt><dd style="white-space:pre-line">{{ b.bemerkung or '–' }}</dd>
+    </dl>
+  </div>
+  <div class="card" style="margin:0">
+    <h2 style="margin-bottom:10px">Nährstoffe</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Nährstoff</th><th class="num">Wert</th><th>Methode</th><th>Klasse</th><th class="num">Korr.-Faktor</th></tr></thead>
+        <tbody>
+          {% for key, label, einheit in naehrstoffe %}{% set w = b[key ~ '_wert'] %}{% set kl = b[key ~ '_klasse'] %}
+          {% if w is not none or kl %}
+          <tr><td>{{ label }}</td>
+            <td class="num">{{ w if w is not none else '–' }} {{ b[key ~ '_einheit'] or '' }}</td>
+            <td>{{ b[key ~ '_methode'] or '–' }}</td>
+            <td>{{ klasse(kl) }} <span class="muted">{{ VERSORGUNGSKLASSEN.get(kl, '') }}</span></td>
+            <td class="num">{{ b[key ~ '_korrektur'] if key in ('p', 'k') and b[key ~ '_korrektur'] is not none else '' }}</td></tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% if current_user.is_admin %}
+<div class="card">
+  <form method="post" action="{{ url_for('bodenprobe_loeschen', bid=b.id) }}" class="inline-form" data-confirm="Bodenprobe wirklich löschen?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn small danger-outline">Bodenprobe löschen</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

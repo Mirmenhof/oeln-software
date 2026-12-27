@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+{% block title %}Kantonsflächen{% endblock %}
+{% block content %}
+{% include "_karte_assets.html" %}
+<div class="page-head">
+  <h1>Kantonsflächen</h1>
+  <div class="form-actions">
+    <a href="{{ url_for('parzellen_liste') }}" class="btn ghost">Zu den Parzellen</a>
+  </div>
+</div>
+<p class="hint" style="margin-bottom:14px">
+  {{ quelle }}{% if stand %}, Datenstand {{ stand|datum_de }} (Kantonsdaten Stand {{ stand.year }}, unabhängig vom gewählten Jahr){% endif %}{% if betriebe %} · Betrieb {{ betriebe|join(', ') }}{% endif %}.
+  Ordne jede Kantonsfläche einer Parzelle bzw. einem Schlag zu. <strong>Mehrere Teilflächen für eine Parzelle:</strong>
+  Häkchen in der Liste setzen oder die Flächen in der Karte anklicken, oben die Parzelle wählen und
+  „Ausgewählte dieser Parzelle zuordnen“. Der Umriss der Parzelle wird dann aus ihren Kantonsflächen
+  gebildet (ein gezeichneter Umriss wird ersetzt). Fläche und Kultur der Parzelle bleiben unverändert – Unterschiede stehen im Abgleich unten.
+</p>
+
+{% if not flaechen %}
+<div class="card"><p class="muted">Noch keine Kantonsflächen geladen. Laden mit
+  <code>.venv\Scripts\python tools\import_kantonsflaechen.py "ZH0000/ 1/  1"</code></p></div>
+{% else %}
+<div class="stat-bar">
+  <div class="stat-chip static"><span class="num">{{ flaechen|length }}</span><span class="lbl">Kantonsflächen ({{ '%.2f'|format(abgleich.summe_kanton) }} ha)</span></div>
+  <div class="stat-chip static"><span class="num">{{ offen|length }}</span><span class="lbl">offen</span></div>
+  <div class="stat-chip static"><span class="num">{{ zugeordnet|length }}</span><span class="lbl">zugeordnet</span></div>
+  <div class="stat-chip static"><span class="num">{{ '%.2f'|format(abgleich.summe_app) }}</span><span class="lbl">ha in der App (aktuelle Parzellen)</span></div>
+</div>
+
+<form method="post" action="{{ url_for('kantonsflaechen_auswahl_zuordnen') }}" id="auswahl-form" class="auswahl-leiste">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <span id="auswahl-info"><strong>0 ausgewählt</strong></span>
+  <select name="parzelle" id="auswahl-parzelle" data-such="Parzelle: Nummer oder Name tippen …">
+    <option value="">– Parzelle wählen –</option>
+    {% for p in parzellen %}<option value="{{ p.id }}" data-ha="{{ p.flaeche_ha or 0 }}" data-kanton="{{ p.kanton_flaechen|map(attribute='flaeche_m2')|map('float')|sum / 10000 }}">{{ p.anzeige }} ({{ '%.2f'|format(p.flaeche_ha or 0) }} ha{{ ', Schlag' if p.ist_schlag }}{{ ', Parzelle mit Schlägen' if not p.ist_aktuell }})</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn primary" id="auswahl-knopf" disabled>Ausgewählte dieser Parzelle zuordnen</button>
+  <button type="button" class="btn ghost" id="auswahl-leeren">Auswahl aufheben</button>
+  <span id="auswahl-vergleich" class="hint small"></span>
+</form>
+
+{% if gruppen %}
+<div class="card">
+  <h2 style="margin-bottom:6px">Vorschläge: Teilflächen einer Parzelle ({{ gruppen|length }})</h2>
+  <p class="hint small">Mehrere aneinander grenzende bzw. im Umriss liegende Flächen, deren Summe zur Parzelle passt (±5 %). <strong>Nicht geprüft</strong> –
+    „auswählen“ markiert sie in Liste und Karte, zugeordnet wird erst mit dem Knopf oben.</p>
+  <ul class="kompakt">
+  {% for g in gruppen %}
+    <li><strong>Teilflächen von {{ g.parzelle.anzeige }}</strong>: {{ g.flaechen|length }} Flächen, {{ '%.2f'|format(g.ha) }} ha
+      <span class="muted">({{ g.grund }}; {% for k in g.flaechen %}{{ (k.nutzung or '').split(' - ', 1)[-1] }} {{ '%.2f'|format(k.flaeche_ha) }}{{ ', ' if not loop.last }}{% endfor %})</span>
+      <button type="button" class="btn small ghost gruppe-waehlen" data-ids="{{ g.flaechen|map(attribute='id')|join(',') }}" data-pid="{{ g.parzelle.id }}">auswählen</button></li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="card">
+  <div id="karte" class="karte gross"></div>
+  <p class="hint small" style="margin-top:6px">Die Karte zeigt nur die offenen Flächen ({{ offen|length }}); zugeordnete verschwinden nach dem Speichern. Orange = ohne Zuordnung, gelb = ungeprüft vorbelegt, <strong>blau = ausgewählt</strong>. Klick auf eine Fläche wählt sie aus bzw. ab.</p>
+</div>
+
+<form method="post" action="{{ url_for('kantonsflaechen_zuordnen') }}" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="form-actions" style="justify-content:space-between;margin-bottom:10px">
+    <h2 style="margin:0">Zuordnung</h2>
+    <span>
+      <button type="button" class="btn ghost" id="alle-vorschlaege">Alle Vorschläge übernehmen</button>
+      <button type="submit" class="btn primary">Zuordnung speichern</button>
+    </span>
+  </div>
+  <p class="hint small">Vorschläge beruhen auf Lage (gezeichneter Umriss), Fläche (±5 %) und Nutzung – sie sind <strong>nicht geprüft</strong>.
+    Erst „Zuordnung speichern“ übernimmt die Auswahl (auch automatisch vorbelegte gelten dann als bestätigt).</p>
+  <div class="table-scroll">
+  <table class="kanton">
+    <thead><tr><th title="auswählen"></th><th>BWE</th><th>Nutzung (Kanton)</th><th>Fläche</th><th>Parzelle / Schlag</th><th>Vorschlag</th></tr></thead>
+    <tbody>
+      <tr class="gruppe"><td colspan="6"><strong>Offen ({{ offen|length }})</strong> <span class="muted">– noch keiner Parzelle zugeordnet bzw. Zuordnung ungeprüft</span></td></tr>
+    {% for k in offen %}
+      {% set v = vorschlag.get(k.id) %}{% set g = in_gruppe.get(k.id) %}
+      <tr id="k{{ k.id }}" data-id="{{ k.id }}">
+        <td><input type="checkbox" class="auswahl" name="auswahl" value="{{ k.id }}" form="auswahl-form" data-ha="{{ k.flaeche_ha }}" data-zentrum="{{ k_zentren[k.id]|join(',') if k.id in k_zentren }}" aria-label="auswählen"></td>
+        <td class="muted">{{ k.bewirtschaftungseinheit or '–' }}</td>
+        <td>{{ k.nutzung or k.nutzungsart }}{% if k.betriebnr and k.betriebnr not in eigene_betriebe %} <span class="pill warn" title="Im Kantonsdatensatz bei einem anderen Betrieb eingetragen">fremder Betrieb {{ k.betriebnr }}</span>{% endif %}
+          {% if k.teil_von %}<span class="pill" title="In der App geteilt aus {{ k.teil_von.flaeche_ha|ha4 }} ha">Teil {{ k.geoid.rsplit('-T', 1)[-1] }} von {{ '%.2f'|format(k.teil_von.flaeche_ha) }} ha</span>
+            <button type="submit" class="btn small ghost" formaction="{{ url_for('kantonsflaeche_teilung_aufheben', kid=k.id) }}"
+                    onclick="return confirm('Teilung aufheben? Beide Teile werden wieder zu einer Fläche (ohne Zuordnung).')">Teilung aufheben</button>
+          {% else %}<a class="btn small ghost" href="{{ url_for('kantonsflaeche_teilen', kid=k.id) }}" title="Fläche mit einer Linie in zwei Teile schneiden">teilen</a>{% endif %}</td>
+        <td style="white-space:nowrap">{{ k.flaeche_ha|ha4 }} ha</td>
+        <td>
+          <select name="parzelle_{{ k.id }}" data-such data-naehe="{{ k_zentren[k.id]|join(',') if k.id in k_zentren }}" data-vorschlag="{{ v[0].id if v else '' }}">
+            <option value="">– keine –</option>
+            {% for p in parzellen %}<option value="{{ p.id }}" {{ 'selected' if k.parzelle_id == p.id }}>{{ p.anzeige }} ({{ '%.2f'|format(p.flaeche_ha or 0) }} ha{{ ', Schlag' if p.ist_schlag }}{{ ', Parzelle mit Schlägen' if not p.ist_aktuell }})</option>{% endfor %}
+          </select>
+          {% if k.automatisch %}<span class="pill warn" title="automatisch vorbelegt, noch nicht bestätigt">ungeprüft</span>{% endif %}
+        </td>
+        <td>{% if v %}<a href="#" class="vorschlag-link" data-ziel="{{ k.id }}" data-pid="{{ v[0].id }}">{{ v[0].anzeige }}</a>
+            <div class="hint small">{{ v[1] }}</div>{% endif %}
+            {% if g %}<a href="#" class="gruppe-link" data-ids="{{ g.flaechen|map(attribute='id')|join(',') }}" data-pid="{{ g.parzelle.id }}">Teilfläche von {{ g.parzelle.anzeige }}</a>
+            <div class="hint small">Gruppe aus {{ g.flaechen|length }} Flächen</div>{% endif %}
+            {% if not v and not g %}<span class="muted">–</span>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">keine</td></tr>
+    {% endfor %}
+    </tbody>
+    <tbody>
+      <tr class="gruppe"><td colspan="6"><strong>Zugeordnet ({{ zugeordnet|length }})</strong> <span class="muted">– eine Zeile pro Parzelle mit Summe; ▸ zeigt die Teilflächen (ändern, lösen)</span></td></tr>
+    {% for zg in zugeordnet_gruppen %}
+      {% set p = zg.parzelle %}{% set diff = zg.ha - (p.flaeche_ha or 0) %}
+      <tr class="parzellen-kopf"><td colspan="6">
+        <button type="button" class="btn small ghost aufklappen" data-pid="{{ p.id }}" aria-expanded="false"
+                title="Teilflächen anzeigen">▸ {{ zg.flaechen|length }}</button>
+        <a href="{{ url_for('parzelle_detail', pid=p.id) }}"><strong>{{ p.anzeige }}</strong></a>
+        – {{ zg.flaechen|length }} Teilfläche{{ 'n' if zg.flaechen|length != 1 }}, Kanton <strong>{{ '%.2f'|format(zg.ha) }} ha</strong>
+        · App {{ '%.2f'|format(p.flaeche_ha or 0) }} ha
+        {% if (diff|abs) > 0.05 * (p.flaeche_ha or 0) %}<span class="pill warn">{{ '%+.2f'|format(diff) }} ha</span>{% else %}<span class="muted">({{ '%+.2f'|format(diff) }} ha)</span>{% endif %}
+        {% if zg.teile > 1 %}· <a href="{{ url_for('parzelle_detail', pid=p.id) }}" class="pill warn" title="Umriss besteht aus getrennten Teilen – auf der Parzellenseite verschmelzen">{{ zg.teile }} getrennte Teile</a>
+        {% elif zg.flaechen|length > 1 %}· <span class="muted">ein Umriss</span>{% endif %}
+      </td></tr>
+      {% for k in zg.flaechen %}
+      <tr id="k{{ k.id }}" data-id="{{ k.id }}" class="teilflaeche" data-gruppe="{{ p.id }}" hidden>
+        <td><input type="checkbox" class="auswahl" name="auswahl" value="{{ k.id }}" form="auswahl-form" data-ha="{{ k.flaeche_ha }}" aria-label="auswählen"></td>
+        <td class="muted">{{ k.bewirtschaftungseinheit or '–' }}</td>
+        <td>{{ k.nutzung or k.nutzungsart }}{% if k.betriebnr and k.betriebnr not in eigene_betriebe %} <span class="pill warn" title="Im Kantonsdatensatz bei einem anderen Betrieb eingetragen">fremder Betrieb {{ k.betriebnr }}</span>{% endif %}
+          {% if k.teil_von %}<span class="pill" title="In der App geteilt aus {{ k.teil_von.flaeche_ha|ha4 }} ha">Teil {{ k.geoid.rsplit('-T', 1)[-1] }} von {{ '%.2f'|format(k.teil_von.flaeche_ha) }} ha</span>
+            <button type="submit" class="btn small ghost" formaction="{{ url_for('kantonsflaeche_teilung_aufheben', kid=k.id) }}"
+                    onclick="return confirm('Teilung aufheben? Beide Teile werden wieder zu einer Fläche (ohne Zuordnung).')">Teilung aufheben</button>
+          {% else %}<a class="btn small ghost" href="{{ url_for('kantonsflaeche_teilen', kid=k.id) }}" title="Fläche mit einer Linie in zwei Teile schneiden">teilen</a>{% endif %}</td>
+        <td style="white-space:nowrap">{{ k.flaeche_ha|ha4 }} ha</td>
+        <td>
+          <select name="parzelle_{{ k.id }}" data-such>
+            <option value="">– keine –</option>
+            {% for q in parzellen %}<option value="{{ q.id }}" {{ 'selected' if k.parzelle_id == q.id }}>{{ q.anzeige }} ({{ '%.2f'|format(q.flaeche_ha or 0) }} ha{{ ', Schlag' if q.ist_schlag }}{{ ', Parzelle mit Schlägen' if not q.ist_aktuell }})</option>{% endfor %}
+          </select>
+        </td>
+        <td><button type="submit" class="btn small ghost" formaction="{{ url_for('kantonsflaeche_loesen', kid=k.id) }}"
+                    title="Nur diese Teilfläche von {{ p.anzeige }} lösen">lösen</button></td>
+      </tr>
+      {% endfor %}
+    {% else %}
+      <tr><td colspan="6" class="muted">keine</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</form>
+
+<div class="card">
+  <h2>Abgleich App ↔ Kanton</h2>
+  {% if abgleich.zeilen %}
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Parzelle</th><th>Fläche App</th><th>Fläche Kanton</th><th>Differenz</th><th>Kultur / Nutzungsart App</th><th>Nutzung Kanton</th></tr></thead>
+    <tbody>
+    {% for z in abgleich.zeilen %}
+      <tr>
+        <td><a href="{{ url_for('parzelle_detail', pid=z.parzelle.id) }}">{{ z.parzelle.anzeige }}</a></td>
+        <td>{{ z.app_ha|ha4 }}</td>
+        <td>{{ z.kanton_ha|ha4 }}</td>
+        <td>{% if z.abweichung %}<span class="pill warn">{{ '%+.4f'|format(z.diff) }}</span>{% else %}<span class="muted">{{ '%+.4f'|format(z.diff) }}</span>{% endif %}</td>
+        <td>{{ z.app_kultur or '–' }} <span class="muted">· {{ z.app_nutzungsart or '–' }}</span></td>
+        <td>{% if not z.nutzung_passt %}<span class="pill warn">passt nicht</span> {% endif %}{{ z.kanton_nutzung|join('; ') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">Noch keine Zuordnung.</p>{% endif %}
+
+  <h3 style="margin-top:18px">Kantonsflächen ohne Parzelle ({{ abgleich.ohne_parzelle|length }})</h3>
+  {% if abgleich.ohne_parzelle %}<ul class="kompakt">{% for k in abgleich.ohne_parzelle %}
+    <li><a href="#k{{ k.id }}">{{ k.nutzung }}</a> – {{ k.flaeche_ha|ha4 }} ha <span class="muted">(BWE {{ k.bewirtschaftungseinheit }})</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted">keine</p>{% endif %}
+
+  <h3 style="margin-top:18px">Parzellen ohne Kantonsfläche ({{ abgleich.ohne_kanton|length }})</h3>
+  {% if abgleich.ohne_kanton %}<p>{% for p in abgleich.ohne_kanton %}<a href="{{ url_for('parzelle_detail', pid=p.id) }}">{{ p.anzeige }}</a> <span class="muted">({{ '%.2f'|format(p.flaeche_ha or 0) }} ha)</span>{{ ' · ' if not loop.last }}{% endfor %}</p>
+  {% else %}<p class="muted">keine</p>{% endif %}
+</div>
+{% endif %}
+
+<script>window.PARZ_ZENTREN = {{ zentren|tojson }};</script>
+<script src="{{ url_for('static', filename='such_auswahl.js') }}"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    function setze(id, pid) {
+      var s = document.querySelector('select[name="parzelle_' + id + '"]');
+      if (s) { s.value = pid; s.dispatchEvent(new Event("change")); s.closest("tr").classList.add("geaendert"); }
+    }
+    document.querySelectorAll(".vorschlag-link").forEach(function (a) {
+      a.addEventListener("click", function (e) { e.preventDefault(); setze(a.dataset.ziel, a.dataset.pid); });
+    });
+    var alle = document.getElementById("alle-vorschlaege");
+    if (alle) alle.addEventListener("click", function () {
+      document.querySelectorAll("select[data-vorschlag]").forEach(function (s) {
+        if (!s.value && s.dataset.vorschlag) { s.value = s.dataset.vorschlag; s.dispatchEvent(new Event("change")); s.closest("tr").classList.add("geaendert"); }
+      });
+    });
+    // ---- Teilflächen einer zugeordneten Parzelle auf-/zuklappen ----
+    document.querySelectorAll(".aufklappen").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var auf = b.getAttribute("aria-expanded") !== "true";
+        b.setAttribute("aria-expanded", auf); b.textContent = (auf ? "▾ " : "▸ ") + b.textContent.slice(2);
+        document.querySelectorAll('tr[data-gruppe="' + b.dataset.pid + '"]').forEach(function (tr) { tr.hidden = !auf; });
+      });
+    });
+    // ---- Mehrfachauswahl (Liste + Karte) ----
+    var boxen = Array.prototype.slice.call(document.querySelectorAll("input.auswahl")),
+        info = document.getElementById("auswahl-info"), sel = document.getElementById("auswahl-parzelle"),
+        knopf = document.getElementById("auswahl-knopf"), vergleich = document.getElementById("auswahl-vergleich"),
+        layerNachId = {};
+    function box(id) { return document.querySelector('input.auswahl[value="' + id + '"]'); }
+    function stil(id, f) {
+      var b = box(id);
+      if (b && b.checked) return { color: "#0a64d8", weight: 3, fillColor: "#2f8cff", fillOpacity: 0.45 };
+      return { color: f.properties.aktuell ? "#ffd400" : "#ff8c00", weight: 2, fillOpacity: 0.18 };
+    }
+    function upd() {
+      var n = 0, ha = 0;
+      boxen.forEach(function (b) {
+        if (b.checked) { n++; ha += parseFloat(b.dataset.ha) || 0; }
+        b.closest("tr").classList.toggle("ausgewaehlt", b.checked);
+        var l = layerNachId[b.value]; if (l) l.setStyle(stil(b.value, l.feature));
+      });
+      var pkt = [0, 0], np = 0;
+      boxen.forEach(function (b) { if (b.checked && b.dataset.zentrum) { var c = b.dataset.zentrum.split(",").map(Number); pkt[0] += c[0]; pkt[1] += c[1]; np++; } });
+      if (window.SuchAuswahl) SuchAuswahl.naehe(sel, np ? [pkt[0] / np, pkt[1] / np] : null);
+      info.innerHTML = "<strong>" + n + " ausgewählt</strong>, zusammen <strong>" + ha.toFixed(2) + " ha</strong>";
+      var o = sel.options[sel.selectedIndex];
+      knopf.disabled = !(n && sel.value);
+      if (sel.value && n) {
+        var app = parseFloat(o.dataset.ha) || 0, schon = parseFloat(o.dataset.kanton) || 0, total = schon + ha;
+        vergleich.textContent = "→ Kanton dann " + total.toFixed(2) + " ha" + (schon ? " (inkl. " + schon.toFixed(2) + " ha bereits zugeordnet)" : "") +
+          " · App " + app.toFixed(2) + " ha · Differenz " + (total - app >= 0 ? "+" : "") + (total - app).toFixed(2) + " ha";
+        vergleich.classList.toggle("warn-text", app > 0 && Math.abs(total - app) > 0.05 * app);
+      } else {
+        vergleich.textContent = n ? "Parzelle wählen" : "Häkchen setzen oder Flächen in der Karte anklicken";
+        vergleich.classList.remove("warn-text");
+      }
+    }
+    boxen.forEach(function (b) { b.addEventListener("change", upd); });
+    sel.addEventListener("change", upd);
+    document.getElementById("auswahl-leeren").addEventListener("click", function () { boxen.forEach(function (b) { b.checked = false; }); upd(); });
+    function gruppeWaehlen(el) {
+      boxen.forEach(function (b) { b.checked = false; });
+      el.dataset.ids.split(",").forEach(function (id) { var b = box(id); if (b) b.checked = true; });
+      sel.value = el.dataset.pid; sel.dispatchEvent(new Event("change"));
+      document.getElementById("auswahl-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    document.querySelectorAll(".gruppe-waehlen, .gruppe-link").forEach(function (el) {
+      el.addEventListener("click", function (e) { e.preventDefault(); gruppeWaehlen(el); });
+    });
+    if (window.L && window.PK && document.getElementById("karte")) {
+      var map = PK.karte("karte");
+      PK.zeigeParzellen(map, {{ karte|tojson }}, {
+        link: false, style: function (f) { return stil(f.properties.id, f); }
+      }).eachLayer(function (l) {
+        layerNachId[l.feature.properties.id] = l;
+        l.on("click", function () {
+          var b = box(l.feature.properties.id); if (!b) return;
+          b.checked = !b.checked; upd();
+          var tr = b.closest("tr"); tr.classList.add("markiert"); setTimeout(function () { tr.classList.remove("markiert"); }, 1200);
+        });
+      });
+    }
+    upd();
+  });
+</script>
+{% endblock %}

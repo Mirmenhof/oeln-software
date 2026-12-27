@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Düngemittel{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Düngemittel</h1>
+  <a href="{{ url_for('duengemittel_neu') }}" class="btn primary">Dünger anlegen</a>
+</div>
+
+<div class="card">
+  <p class="hint" style="margin-bottom: 14px;">
+    Spalte „Bestand“ führt zum Lagerverlauf. Gehalte, Kalkwirkung, Quelle und Bemerkungen stehen unter „Bearbeiten“.
+    Alte Dünger bitte „Inaktiv setzen“: Sie bleiben in alten Düngungen und Schlagblättern, erscheinen aber
+    nicht mehr in der Auswahl.
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Bezeichnung</th><th>Typ</th><th class="num">Bestand</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in duengemittel %}
+        <tr{% if d.aktiv is false %} class="hist"{% endif %}>
+          <td>{{ d.name }}{% if d.aktiv is false %} <span class="pill muted">inaktiv</span>{% endif %}{% if d.typ not in ('Gülle', 'Mist') and d.name != 'Wasser' %}
+            <div class="hint small">{% if d.sicherheitsdatenblatt == "keines" %}{% elif d.sicherheitsdatenblatt %}<a href="{{ d.sicherheitsdatenblatt }}" target="_blank" rel="noopener noreferrer" title="Sicherheitsdatenblatt{{ '' if sdb_ist_pdf(d.sicherheitsdatenblatt) else ' (Seite des Herstellers)' }}">Sicherheitsdatenblatt ↗</a>{% else %}Sicherheitsdatenblatt fehlt, <a href="{{ sdb_suche(d.name) }}" target="_blank" rel="noopener noreferrer">suchen ↗</a>{% endif %}</div>{% endif %}</td>
+          <td><span class="pill muted">{{ d.typ }}</span></td>
+          <td class="num">{% if d.inventarisieren %}<a href="{{ url_for('lager_verlauf', gruppe='duenger', artikel_id=d.id) }}">{{ bestaende.get(d.id, 0)|menge }} {{ d.lagereinheit or 'kg' }}</a>{% else %}<span class="hint small">nicht inventarisiert</span>{% endif %}</td>
+          <td class="actions">
+            <a href="{{ url_for('duengemittel_bearbeiten', did=d.id) }}" class="btn small ghost">Bearbeiten</a>
+            {% if d.aktiv is defined %}
+            <form method="post" action="{{ url_for('duengemittel_aktiv', did=d.id) }}" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn small ghost">{{ 'Inaktiv setzen' if d.aktiv else 'Aktivieren' }}</button>
+            </form>
+            {% endif %}
+            {% if current_user.is_admin and d.aktiv is not true %}
+            <form method="post" action="{{ url_for('duengemittel_loeschen', did=d.id) }}" class="inline-form" data-confirm="Dünger „{{ d.name }}“ wirklich löschen?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn small danger-outline">Löschen</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="4">Noch keine Düngemittel angelegt.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

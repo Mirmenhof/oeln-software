@@ -1,0 +1,99 @@
+{# Stammdaten-Felder einer Parzelle. Erwartet: werte, nutzungsarten, intensitaeten, bff_typen,
+   bewirtschaftungsformen, kulturen; optional zeige_gueltig_von (bool), von_text #}
+<div class="fld-row">
+  <div class="fld">
+    <label for="name">Name *</label>
+    <input type="text" id="name" name="name" required placeholder="z. B. Feld Nord" value="{{ werte.name or '' }}">
+  </div>
+  <div class="fld">
+    <label for="nummer">Nummer *</label>
+    <input type="text" id="nummer" name="nummer" required placeholder="z. B. 02-00" value="{{ werte.nummer or '' }}">
+  </div>
+</div>
+<div class="fld">
+  <label class="toggle"><input type="checkbox" name="aktiv" {{ 'checked' if werte.aktiv }}> Aktiv (wird bewirtschaftet)</label>
+</div>
+{% set nutz_bekannt = (not werte.nutzungsart) or (werte.nutzungsart in nutzungsarten) %}
+<div class="fld">
+  <label for="nutzungsart">Nutzungsart *</label>
+  <select id="nutzungsart" name="nutzungsart" required>
+    <option value="">– bitte wählen –</option>
+    {% for n in nutzungsarten %}<option value="{{ n }}" {{ 'selected' if werte.nutzungsart == n }}>{{ n }}</option>{% endfor %}
+    <option value="__andere__" {{ 'selected' if not nutz_bekannt }}>Andere … (frei eingeben)</option>
+  </select>
+  <input type="text" id="nutzungsart_andere" name="nutzungsart_andere" placeholder="Nutzungsart eingeben"
+         value="{{ werte.nutzungsart if not nutz_bekannt else '' }}" {{ '' if not nutz_bekannt else 'hidden' }}>
+</div>
+<div class="fld-row">
+  <div class="fld">
+    <label for="flaeche_ha">Bewirtschaftete Fläche (ha) *</label>
+    <input type="text" inputmode="decimal" id="flaeche_ha" name="flaeche_ha" required placeholder="0.0000"
+           value="{{ ('%.4f'|format(werte.flaeche_ha)) if werte.flaeche_ha is number else (werte.flaeche_ha or '') }}">
+    <button type="button" class="btn small ghost" id="flaeche-uebernehmen" hidden>= geographische Fläche übernehmen</button>
+  </div>
+  <div class="fld">
+    <label for="geo_flaeche_ha">Geographische Fläche (ha)</label>
+    <input type="text" inputmode="decimal" id="geo_flaeche_ha" name="geo_flaeche_ha" placeholder="0.0000"
+           value="{{ ('%.4f'|format(werte.geo_flaeche_ha)) if werte.geo_flaeche_ha is number else (werte.geo_flaeche_ha or '') }}">
+    <span class="hint small" id="geo-hinweis">Wird aus der Schlaggrenze berechnet, sobald eine gezeichnet ist — sonst von Hand.</span>
+  </div>
+</div>
+<div class="fld-row">
+  <div class="fld">
+    <label for="intensitaet">Intensität</label>
+    <select id="intensitaet" name="intensitaet">
+      <option value="">Keine Angabe</option>
+      {% for i in intensitaeten %}<option value="{{ i }}" {{ 'selected' if werte.intensitaet == i }}>{{ i }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="fld">
+    <label for="bff">BFF (Biodiversitätsförderfläche)</label>
+    <select id="bff" name="bff">
+      <option value="">Keine Angabe</option>
+      {% for b in bff_typen %}<option value="{{ b }}" {{ 'selected' if werte.bff == b }}>{{ b }}</option>{% endfor %}
+    </select>
+  </div>
+</div>
+<div class="fld-row">
+  <div class="fld">
+    <label for="bewirtschaftung">Bewirtschaftung</label>
+    <select id="bewirtschaftung" name="bewirtschaftung">
+      <option value="">Keine Angabe</option>
+      {% for b in bewirtschaftungsformen %}<option value="{{ b }}" {{ 'selected' if werte.bewirtschaftung == b }}>{{ b }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="fld">
+    <label for="aktuelle_kultur_id">Aktuelle Kultur</label>
+    <select id="aktuelle_kultur_id" name="aktuelle_kultur_id">
+      <option value="">– keine –</option>
+      {% for k in kulturen %}<option value="{{ k.id }}" {{ 'selected' if werte.aktuelle_kultur_id|string == k.id|string }}>{{ k.name }}</option>{% endfor %}
+    </select>
+  </div>
+</div>
+<div class="fld">
+  <label for="kultur_start">Kulturstart</label>
+  <input type="date" id="kultur_start" name="kultur_start"
+         value="{{ werte.kultur_start.isoformat() if werte.kultur_start is not string and werte.kultur_start else (werte.kultur_start or '') }}">
+  <span class="hint small">z. B. Saat- oder Pflanzdatum der aktuellen Kultur</span>
+</div>
+{% if zeige_gueltig_von %}
+<div class="fld">
+  <label for="gueltig_von">Gültig ab</label>
+  <input type="date" id="gueltig_von" name="gueltig_von"
+         value="{{ werte.gueltig_von.isoformat() if werte.gueltig_von is not string and werte.gueltig_von else (werte.gueltig_von or '') }}">
+  <span class="hint small">Leer = unbegrenzt rückwirkend. Behandlungen/Düngungen sind erst ab diesem Datum möglich.</span>
+</div>
+{% elif von_text %}
+<div class="fld"><label>Gültig ab</label><span>{{ von_text }}</span></div>
+{% endif %}
+<div class="fld">
+  <label for="bemerkung">Notizen</label>
+  <textarea id="bemerkung" name="bemerkung" rows="3">{{ werte.bemerkung or '' }}</textarea>
+</div>
+<script>
+  (function () {
+    var s = document.getElementById("nutzungsart"), a = document.getElementById("nutzungsart_andere");
+    function u() { a.hidden = s.value !== "__andere__"; a.required = !a.hidden; }
+    s.addEventListener("change", u); u();
+  })();
+</script>

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Ersteinrichtung{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="card auth-card wide">
+    <div class="brand-mark auth-mark">🌾</div>
+    <h1>Willkommen</h1>
+    <p class="hint">Es existiert noch kein Konto. Lege das erste Admin-Konto an, um die Aufzeichnungssoftware einzurichten.</p>
+    <form method="post" class="stack-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="fld-row">
+        <div class="fld">
+          <label for="vorname">Vorname</label>
+          <input type="text" id="vorname" name="vorname" value="{{ vorname or '' }}" required autofocus>
+        </div>
+        <div class="fld">
+          <label for="nachname">Nachname</label>
+          <input type="text" id="nachname" name="nachname" value="{{ nachname or '' }}" required>
+        </div>
+      </div>
+      <div class="fld">
+        <label for="benutzername">Benutzername</label>
+        <input type="text" id="benutzername" name="benutzername" value="{{ benutzername or '' }}" required>
+      </div>
+      <div class="fld-row">
+        <div class="fld">
+          <label for="passwort">Passwort</label>
+          <input type="password" id="passwort" name="passwort" autocomplete="new-password" required minlength="8">
+        </div>
+        <div class="fld">
+          <label for="passwort2">Passwort wiederholen</label>
+          <input type="password" id="passwort2" name="passwort2" autocomplete="new-password" required minlength="8">
+        </div>
+      </div>
+      <p class="hint small">Mindestens 8 Zeichen. Dieses Konto erhält die Admin-Rolle und kann später weitere Mitarbeiter-Konten anlegen.</p>
+      <button type="submit" class="btn primary">Admin-Konto erstellen</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Mitarbeiter{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Mitarbeiter</h1>
+  <a href="{{ url_for('mitarbeiter_neu') }}" class="btn primary">Mitarbeiter anlegen</a>
+</div>
+
+<div class="card">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Benutzername</th><th>Rolle</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for m in mitarbeiter %}
+        <tr>
+          <td>{{ m.voller_name }}</td>
+          <td class="muted">{{ m.benutzername }}</td>
+          <td><span class="pill {{ 'ok' if m.is_admin else 'muted' }}">{{ 'Admin' if m.is_admin else 'Mitarbeiter' }}</span></td>
+          <td><span class="pill {{ 'ok' if m.aktiv else 'low' }}">{{ 'Aktiv' if m.aktiv else 'Deaktiviert' }}</span></td>
+          <td class="actions">
+            <a href="{{ url_for('mitarbeiter_bearbeiten', mid=m.id) }}" class="btn small ghost">Bearbeiten</a>
+            {% if m.id != current_user.id %}
+            <form method="post" action="{{ url_for('mitarbeiter_loeschen', mid=m.id) }}" class="inline-form" data-confirm="Mitarbeiter „{{ m.voller_name }}“ wirklich löschen?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn small danger-outline">Löschen</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="5">Noch keine Mitarbeiter angelegt.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Kulturen{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Kulturen</h1>
+  <a href="{{ url_for('kultur_neu') }}" class="btn primary">Kultur anlegen</a>
+</div>
+
+<div class="card">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Gruppe</th><th>Dauer</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for k in kulturen %}
+        <tr>
+          <td>{{ k.name }}</td>
+          <td class="muted">{{ k.gruppe or "–" }}</td>
+          <td>{% if k.dauerkultur %}<span class="pill muted">Dauerkultur</span>{% elif k.kulturdauer_wochen %}{{ k.kulturdauer_wochen }} Wo.{% else %}<span class="muted">–</span>{% endif %}</td>
+          <td class="actions">
+            <a href="{{ url_for('kultur_bearbeiten', kid=k.id) }}" class="btn small ghost">Bearbeiten / Sorten</a>
+            {% if current_user.is_admin %}
+            <form method="post" action="{{ url_for('kultur_loeschen', kid=k.id) }}" class="inline-form" data-confirm="Kultur „{{ k.name }}“ wirklich löschen?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn small danger-outline">Löschen</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="4">Noch keine Kulturen angelegt.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,32 @@
+{# Bodenproben-Abschnitt auf der Parzellenseite. Erwartet: p #}
+{% from "_klasse.html" import klasse, status_pill %}
+{% set proben = proben_fuer_parzelle(p) %}{% set st = bodenprobe_status(p) %}
+<div class="card">
+  <div class="page-head" style="margin-bottom:6px">
+    <h2>Bodenproben</h2>
+    <a href="{{ url_for('bodenprobe_neu', parzelle=p.id) }}" class="btn small ghost">Bodenprobe erfassen</a>
+  </div>
+  {% if p.ist_aktuell %}<p>ÖLN: {{ status_pill(st) }} <span class="hint">{{ st.text }}</span></p>{% endif %}
+  {% if proben %}
+  <div class="table-scroll" style="margin-top:10px">
+    <table>
+      <thead><tr><th>Datum</th><th>Labor / Nr.</th><th class="num">pH</th><th class="num">Humus %</th><th>P</th><th>K</th><th>Mg</th><th>gilt für</th><th></th></tr></thead>
+      <tbody>
+        {% for b in proben %}
+        <tr>
+          <td>{{ b.datum|datum_de }}{% if loop.first %} <span class="pill ok">neueste</span>{% endif %}</td>
+          <td>{{ b.labor or '–' }}{{ (' · ' ~ b.probennummer) if b.probennummer }}</td>
+          <td class="num">{{ b.ph if b.ph is not none else '–' }}</td>
+          <td class="num">{{ b.humus_prozent if b.humus_prozent is not none else '–' }}</td>
+          <td>{{ klasse(b.p_klasse) }}{% if b.p_korrektur is not none %} <span class="muted">×{{ b.p_korrektur }}</span>{% endif %}</td>
+          <td>{{ klasse(b.k_klasse) }}{% if b.k_korrektur is not none %} <span class="muted">×{{ b.k_korrektur }}</span>{% endif %}</td>
+          <td>{{ klasse(b.mg_klasse) }}</td>
+          <td class="muted">{% for q in b.parzellen %}{{ q.anzeige }}{{ ', ' if not loop.last }}{% endfor %}{% if p not in b.parzellen %} (geerbt){% endif %}</td>
+          <td class="actions"><a class="btn small ghost" href="{{ url_for('bodenprobe_detail', bid=b.id) }}">Öffnen</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="hint">Noch keine Bodenprobe für diese Parzelle.</p>{% endif %}
+</div>

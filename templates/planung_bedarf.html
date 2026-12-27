@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Bedarfsliste {{ jahr }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Bedarfsliste {{ jahr }} <small class="muted">{{ lager_name(lager) ~ ', ' if lager is defined and lager != 'alle' }}aus der Planung</small></h1>
+  <div class="form-actions no-print">
+    <a href="{{ url_for('planung', jahr=jahr) }}" class="btn ghost">Planung</a>
+    <button type="button" class="btn primary" onclick="window.print()">Drucken / PDF</button>
+  </div>
+</div>
+<p class="hint">Geplante Menge pro ha × Fläche jeder Parzelle, mit allen Anpassungen je Parzelle. «Lager» ist der heutige Bestand laut Lagerbuch.
+  «Fehlt» wird mit dem Lager dessen gerechnet, der die Parzelle bewirtschaftet.</p>
+{% if lager_liste is defined and lager_liste()|length > 1 %}
+<div class="form-actions no-print" style="margin-bottom:14px;" role="group" aria-label="Bewirtschafter wählen">
+  <a href="{{ url_for('planung_bedarf', jahr=jahr) }}" class="btn small {{ 'primary' if lager == 'alle' else 'ghost' }}">Alle</a>
+  {% for i, name in lager_liste() %}<a href="{{ url_for('planung_bedarf', jahr=jahr, lager=i or 0) }}" class="btn small {{ 'primary' if i == lager else 'ghost' }}">{{ name }}</a>{% endfor %}
+</div>
+{% endif %}
+{% for art in ['Düngung', 'Pflanzenschutz'] %}
+{% set liste = zeilen|selectattr('art', 'equalto', art)|list %}
+<div class="card">
+  <h2>{{ 'Dünger (ohne Blattdünger)' if art == 'Düngung' else 'Pflanzenschutz und Blattdünger' }}</h2>
+  <div class="table-scroll"><table class="eintraege">
+    <thead><tr><th>Mittel</th><th class="num">Parzellen</th><th class="num">Fläche</th><th class="num">Bedarf</th><th class="num">Lager</th><th class="num">Fehlt</th></tr></thead>
+    <tbody>{% for s in liste %}<tr>
+      <td>{{ s.mittel.name }}{% if s.ohne_menge %} <span class="warn small" title="Bei {{ s.ohne_menge }} Massnahme(n) fehlt die Menge pro ha">⚠ {{ s.ohne_menge }}× ohne Menge</span>{% endif %}</td>
+      <td class="num">{{ s.anzahl }}</td>
+      <td class="num">{{ '%.2f'|format(s.flaeche) }} ha</td>
+      <td class="num">{{ s.menge|menge }} {{ s.einheit }}</td>
+      <td class="num">{{ s.lager|menge }} {{ s.einheit }}</td>
+      <td class="num">{% if s.fehlt > 0 %}<strong class="warn">{{ s.fehlt|menge }} {{ s.einheit }}</strong>{% if lager == 'alle' and lager_liste()|length > 1 %}<div class="hint small">{% for i, f in s.fehlt_je_lager.items() %}{{ lager_name(i) }}: {{ f|menge }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
+    </tr>{% else %}<tr class="empty-row"><td colspan="6">Nichts geplant.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endfor %}
+{% endblock %}

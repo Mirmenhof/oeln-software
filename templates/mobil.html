@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#134e86">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Arbeiten">
+  <link rel="manifest" href="{{ url_for('mobil_manifest') }}">
+  <link rel="icon" href="{{ url_for('static', filename='icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}">
+  <title>Arbeiten erfassen</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <style>
+    body { margin: 0; background: var(--bg); font-size: 17px; }
+    .m-kopf { position: sticky; top: 0; z-index: 2000; display: flex; align-items: center; gap: 8px;
+      padding: 10px 14px; background: var(--accent); color: #fbfaf4; }
+    .m-kopf h1 { font-size: 1.1rem; margin: 0; flex: 1; color: inherit; }
+    .m-kopf a { color: #fbfaf4; font-size: .85rem; }
+    main { max-width: 640px; margin: 0 auto; padding: 10px 12px 90px; }
+    .m-block { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+      margin: 10px 0; }
+    .m-block h2 { font-size: 1rem; margin: 0 0 8px; display: flex; gap: 8px; align-items: baseline; }
+    .m-block h2 .nr { background: var(--accent); color: #fff; border-radius: 50%; width: 1.5em; height: 1.5em;
+      display: inline-flex; align-items: center; justify-content: center; font-size: .85rem; flex: none; }
+    .m-block h2 .wert { font-weight: 400; color: var(--muted, #776); font-size: .9rem; margin-left: auto; text-align: right; }
+    .m-gitter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .m-knopf { display: block; width: 100%; min-height: 54px; padding: 10px 12px; font-size: 1.02rem; text-align: left;
+      border: 2px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); cursor: pointer; }
+    .m-knopf.an { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); font-weight: 600; }
+    .m-knopf small { display: block; font-weight: 400; color: var(--muted, #776); font-size: .82rem; }
+    .m-gitter .m-knopf { text-align: center; }
+    .m-liste { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; margin-top: 8px; }
+    .m-liste .m-knopf { min-height: 48px; flex: none; height: auto; }
+    .m-zeile { display: flex; gap: 8px; margin: 8px 0; }
+    .m-zeile > * { flex: 1; }
+    label.m-lbl { display: block; font-size: .85rem; color: var(--muted, #776); margin: 8px 0 3px; }
+    main input, main select, main textarea { width: 100%; min-height: 48px; font-size: 1.05rem; padding: 8px 10px;
+      border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); box-sizing: border-box; }
+    main input[type=checkbox] { width: 26px; min-height: 26px; height: 26px; }
+    .m-check { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
+    .m-gross { width: 100%; min-height: 60px; font-size: 1.15rem; border-radius: 12px; border: 0; cursor: pointer;
+      background: var(--accent); color: #fbfaf4; font-weight: 700; }
+    .m-gross.zweit { background: var(--surface); color: var(--text); border: 2px solid var(--border); }
+    .m-gross:disabled { opacity: .5; }
+    .m-hinweis { font-size: .88rem; color: var(--muted, #776); margin: 6px 0; }
+    .m-fehler { background: color-mix(in srgb, var(--danger) 14%, var(--surface)); border: 1px solid var(--danger);
+      border-radius: 10px; padding: 10px; margin: 8px 0; }
+    .m-ok { background: color-mix(in srgb, var(--success) 16%, var(--surface)); border: 1px solid var(--success);
+      border-radius: 10px; padding: 10px; margin: 8px 0; }
+    .m-summe dt { font-size: .82rem; color: var(--muted, #776); margin-top: 6px; }
+    .m-summe dd { margin: 0; font-weight: 600; }
+    #m-karte { height: 320px; border-radius: 10px; margin-top: 8px; }
+    .m-letzte li { list-style: none; border-top: 1px solid var(--border); padding: 8px 0; }
+    .m-letzte ul { padding: 0; margin: 0; }
+    .m-letzte .aktionen { display: flex; gap: 8px; margin-top: 6px; }
+    .m-letzte .aktionen > * { flex: 1; min-height: 42px; text-align: center; }
+    .m-warte { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1001; padding: 10px 14px;
+      background: #8a5a12; color: #fff; display: flex; gap: 10px; align-items: center; }
+    .m-warte button { min-height: 44px; }
+  </style>
+</head>
+<body>
+<header class="m-kopf">
+  <h1>🌾 Arbeiten erfassen</h1>
+  <a href="{{ url_for('dashboard', ansicht='voll') }}">Zur vollen Ansicht</a>
+</header>
+<main>
+  <div id="m-meldung"></div>
+
+  <section class="m-block" id="b-art">
+    <h2><span class="nr">1</span> Was wurde gemacht? <span class="wert" id="w-art"></span></h2>
+    <div class="m-gitter" id="arten"></div>
+  </section>
+
+  <div id="rest" hidden>
+  <section class="m-block" id="b-parz">
+    <h2><span class="nr">2</span> Parzelle(n) <span class="wert" id="w-parz"></span></h2>
+    <input type="search" id="p-suche" placeholder="Suchen: Nummer, Name, Kultur" autocomplete="off">
+    <div class="m-zeile">
+      <button type="button" class="m-knopf" id="p-gps">📍 Meine Position</button>
+      <button type="button" class="m-knopf" id="p-karte-knopf">🗺 Karte</button>
+    </div>
+    <div id="p-gps-info" class="m-hinweis" hidden></div>
+    <div id="m-karte" hidden></div>
+    <div class="m-liste" id="p-liste"></div>
+  </section>
+
+  <section class="m-block" id="b-wann">
+    <h2><span class="nr">3</span> Wann, wer <span class="wert" id="w-wann"></span></h2>
+    <label class="m-lbl" for="f-datum">Datum</label>
+    <input type="date" id="f-datum" value="{{ heute }}">
+    <label class="m-lbl" for="f-person">Person</label>
+    <select id="f-person"></select>
+    <div id="wrap-maschine">
+      <label class="m-lbl" for="f-maschine">Maschine</label>
+      <select id="f-maschine"><option value="">– keine –</option></select>
+      <button type="button" class="m-knopf" id="ma-frei-knopf" style="margin-top:6px">✎ Maschine fehlt? Selber eingeben</button>
+      <input type="text" id="f-maschine-frei" placeholder="Name der Maschine" autocomplete="off" hidden style="margin-top:6px">
+    </div>
+  </section>
+
+  <section class="m-block" id="b-angaben">
+    <h2><span class="nr">4</span> Angaben</h2>
+    <div id="wrap-geplant" hidden>
+      <div class="m-lbl">Geplant für diese Parzellen</div>
+      <div id="geplant-liste"></div>
+      <div class="m-hinweis" id="geplant-info"></div>
+    </div>
+    <div id="wrap-produkt">
+      <label class="m-lbl" for="pr-suche" id="pr-titel">Produkt</label>
+      <input type="search" id="pr-suche" placeholder="Produkt suchen" autocomplete="off">
+      <div class="m-hinweis" id="pr-filter"></div>
+      <div class="m-liste" id="pr-liste" style="max-height:38vh"></div>
+      <button type="button" class="m-knopf" id="pr-frei-knopf" style="margin-top:6px">✎ Mittel fehlt? Selber eingeben</button>
+      <div id="wrap-frei" hidden style="margin-top:6px">
+        <input type="text" id="pr-frei" placeholder="Name des Mittels" autocomplete="off">
+        <button type="button" class="m-knopf" id="pr-frei-ok" style="margin-top:6px">Übernehmen</button>
+        <div class="m-hinweis">Wird als offener Eintrag gespeichert und am PC fertig erfasst (Hinweis auf der Übersicht).</div>
+      </div>
+      <div id="pr-info" class="m-hinweis"></div>
+      <label class="m-lbl" for="f-proha" id="proha-lbl">Menge pro ha</label>
+      <input type="text" inputmode="decimal" id="f-proha" placeholder="z. B. 1.5">
+      <div class="m-hinweis" id="proha-total"></div>
+      <div id="wrap-mischung" hidden>
+        <div id="mischung-liste"></div>
+        <button type="button" class="m-knopf" id="mischung-plus" style="margin-top:8px">+ weiteres Mittel (Tankmischung)</button>
+        <div class="m-hinweis">Alle Mittel einer Fahrt: Mittel wählen, Menge/ha eingeben, dann „+ weiteres Mittel“.</div>
+      </div>
+    </div>
+    <div id="wrap-zusatz" hidden>
+      <div id="wrap-z-dg" hidden>
+        <label class="m-lbl" for="f-z-dg">Gleichzeitig gedüngt mit</label>
+        <select id="f-z-dg"><option value="">– nicht gedüngt –</option></select>
+        <label class="m-lbl" for="f-z-dg-proha">Dünger pro ha</label>
+        <input type="text" inputmode="decimal" id="f-z-dg-proha" placeholder="z. B. 150">
+        <div class="m-hinweis" id="z-dg-total"></div>
+      </div>
+      <div id="wrap-z-psm" hidden>
+        <label class="m-lbl" for="f-z-psm">Gleichzeitig gespritzt mit</label>
+        <select id="f-z-psm"><option value="">– nicht gespritzt –</option></select>
+        <label class="m-lbl" for="f-z-psm-proha">Mittel pro ha</label>
+        <input type="text" inputmode="decimal" id="f-z-psm-proha" placeholder="z. B. 1.5">
+        <div class="m-hinweis" id="z-psm-total"></div>
+      </div>
+      <div class="m-hinweis">Die Maschine bringt auch Dünger bzw. Pflanzenschutz aus. Wird zusätzlich als Düngung bzw. Behandlung auf den gleichen Parzellen gespeichert.</div>
+    </div>
+    <div id="wrap-ernte-kultur" hidden>
+      <div class="m-lbl">Kultur (aus der Saat)</div>
+      <div class="m-hinweis" id="ernte-kultur">– zuerst Parzelle wählen –</div>
+    </div>
+    <div id="wrap-kultur">
+      <label class="m-lbl" for="f-kultur">Kultur</label>
+      <select id="f-kultur"><option value="">– wählen –</option></select>
+      <label class="m-lbl" for="f-sorte">Sorte</label>
+      <select id="f-sorte"><option value="">– keine –</option></select>
+    </div>
+    <div id="wrap-arbeit">
+      <label class="m-lbl" for="f-arbeit">Arbeit</label>
+      <input type="text" id="f-arbeit" list="arbeit-liste" placeholder="z. B. Pflügen">
+      <datalist id="arbeit-liste"></datalist>
+    </div>
+    <div id="wrap-tiefe">
+      <label class="m-lbl" for="f-tiefe">Tiefe (cm)</label>
+      <input type="text" inputmode="decimal" id="f-tiefe">
+    </div>
+    <div id="wrap-menge">
+      <div class="m-zeile">
+        <div><label class="m-lbl" for="f-menge" id="menge-lbl">Menge</label>
+          <input type="text" inputmode="decimal" id="f-menge"></div>
+        <div><label class="m-lbl" for="f-einheit">Einheit</label>
+          <select id="f-einheit"></select></div>
+      </div>
+      <div class="m-hinweis" id="menge-total"></div>
+    </div>
+    <label class="m-check" id="wrap-abschluss"><input type="checkbox" id="f-abschluss"> Kultur ist abgeerntet (abschliessen)</label>
+    <div id="wrap-flaeche">
+      <label class="m-lbl" for="f-flaeche">Bearbeitete Fläche (ha), leer = ganze Parzelle</label>
+      <input type="text" inputmode="decimal" id="f-flaeche">
+    </div>
+    <label class="m-lbl" for="f-bemerkung">Bemerkung</label>
+    <input type="text" id="f-bemerkung" maxlength="300">
+  </section>
+
+  <section class="m-block" id="b-summe">
+    <h2><span class="nr">5</span> Kontrolle</h2>
+    <dl class="m-summe" id="summe"></dl>
+    <div id="m-fehler"></div>
+    <button type="button" class="m-gross" id="speichern">Speichern</button>
+  </section>
+  </div>
+
+  <section class="m-block" id="b-fertig" hidden>
+    <div class="m-ok" id="fertig-text"></div>
+    <div class="m-zeile">
+      <button type="button" class="m-gross" id="nochmals">Gleiche Arbeit nochmals</button>
+    </div>
+    <button type="button" class="m-gross zweit" id="neu">Neue Arbeit</button>
+  </section>
+
+  <section class="m-block m-letzte">
+    <h2>Zuletzt erfasst</h2>
+    <ul id="letzte"></ul>
+  </section>
+  <p class="m-hinweis"><a href="{{ url_for('mobil_einrichten') }}">Handy einrichten (Adresse, Startbildschirm)</a></p>
+</main>
+<div class="m-warte" id="warte" hidden><span id="warte-text" style="flex:1"></span>
+  <button type="button" class="m-knopf" id="warte-senden" style="width:auto">Senden</button></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+    // Datumsfelder: unplausible Jahre (Tippfehler wie 5202) gar nicht erst zulassen (Server prüft auch).
+    (function () {
+      var j = new Date().getFullYear(), voraus = {ablaufdatum_bewilligung: 30, saat: 3, ernte: 4};
+      document.querySelectorAll('input[type="date"]').forEach(function (el) {
+        if (!el.min) el.min = "2000-01-01";
+        if (!el.max) el.max = (j + (voraus[el.name] || 2)) + "-12-31";
+      });
+    })();
+(function () {
+  "use strict";
+  var DATEN = {{ daten|tojson }}, PARZ = {{ parzellen|tojson }}, LETZTE = {{ letzte|tojson }};
+  var CSRF = {{ csrf_token()|tojson }}, ICH = {{ ich|tojson }};
+  var URL_PARZ = {{ url_for('mobil_parzellen')|tojson }}, URL_WO = {{ url_for('mobil_wo')|tojson }},
+      URL_SPEICHERN = {{ url_for('mobil_speichern')|tojson }}, URL_LETZTE = {{ url_for('mobil_letzte')|tojson }};
+  var LS_ENTWURF = "oeln-mobil-entwurf", LS_WARTE = "oeln-mobil-warteschlange", LS_PERSON = "oeln-mobil-person";
+  var $ = function (id) { return document.getElementById(id); };
+  var s = { art: "", parz: [], produkt: "", mischung: [], plan: [] };      // Zustand; mischung = weitere Mittel [{id, proha}]
+
+  function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  // Zahl aus der Eingabe; Einheit und Leerzeichen dahinter sind erlaubt («1l», «0,5 kg/ha», «1'200»)
+  function zahl(t) {
+    t = String(t || "").replace(/[\s']/g, "").replace(",", ".");
+    if (t === "") return null;
+    var m = t.match(/^-?(\d+(\.\d*)?|\.\d+)/);
+    return m ? Number(m[0]) : NaN;
+  }
+  function zahlText(t) { var z = zahl(t); return z == null || isNaN(z) ? String(t || "") : String(z); }
+  function fmt(x, n) { return x == null || isNaN(x) ? "–" : x.toLocaleString("de-CH", { maximumFractionDigits: n == null ? 2 : n }); }
+  function knopf(text, klein, an) { var b = document.createElement("button"); b.type = "button"; b.className = "m-knopf" + (an ? " an" : "");
+    b.innerHTML = esc(text) + (klein ? "<small>" + esc(klein) + "</small>" : ""); return b; }
+  function option(sel, wert, text) { var o = document.createElement("option"); o.value = wert; o.textContent = text; sel.appendChild(o); }
+
+  // ---------- Art
+  function artenZeigen() {
+    var box = $("arten"); box.innerHTML = "";
+    DATEN.arten.forEach(function (a) {
+      var b = knopf(a, "", a === s.art);
+      b.onclick = function () { s.art = a; s.produkt = ""; s.mischung = []; s.plan = []; artenZeigen(); felderZeigen(); speichereEntwurf();
+        $("b-parz").scrollIntoView({ behavior: "smooth" }); };
+      box.appendChild(b);
+    });
+    $("w-art").textContent = s.art;
+    $("rest").hidden = !s.art;
+  }
+  function istProdukt() { return s.art === "Düngung" || s.art === "Pflanzenschutz"; }
+  function felderZeigen() {
+    var a = s.art;
+    $("wrap-produkt").hidden = !istProdukt();
+    $("wrap-kultur").hidden = a !== "Saat";          // Kultur/Sorte nur bei der Saat wählen
+    $("wrap-ernte-kultur").hidden = a !== "Ernte";   // bei der Ernte aus der Saat anzeigen
+    $("wrap-arbeit").hidden = istProdukt();
+    $("wrap-tiefe").hidden = a !== "Bodenbearbeitung";
+    $("wrap-menge").hidden = !(a === "Saat" || a === "Ernte");
+    $("wrap-abschluss").hidden = a !== "Ernte";
+    $("menge-lbl").textContent = a === "Ernte" ? "Ertrag" : "Saatmenge";
+    $("pr-titel").textContent = a === "Pflanzenschutz" ? "Pflanzenschutzmittel" : "Düngemittel";
+    var dl = $("arbeit-liste"); dl.innerHTML = "";
+    (DATEN.arbeit[a] || []).forEach(function (x) { option(dl, x, x); });
+    var ein = $("f-einheit"), alt = ein.value; ein.innerHTML = "";
+    (DATEN.einheiten[a] || []).forEach(function (x) { option(ein, x, x); });
+    if (alt && [].some.call(ein.options, function (o) { return o.value === alt; })) ein.value = alt;
+    produkteZeigen(); zusatzPsmFuellen(); zusatzZeigen(); zusammenfassen(); geplantLaden();
+  }
+
+  // ---------- Maschine bringt auch Dünger/Pflanzenschutz aus (Wunsch 24.12.2026)
+  function gewaehlteMaschine() { var v = $("f-maschine").value; return DATEN.maschinen.find(function (m) { return String(m.id) === v; }); }
+  function zusatzZeigen() {
+    var m = gewaehlteMaschine(), an = !!s.art && !istProdukt() && !$("f-maschine-frei").value.trim();
+    var dg = an && !!m && m.duengung, ps = an && !!m && m.psm;
+    $("wrap-z-dg").hidden = !dg; $("wrap-z-psm").hidden = !ps; $("wrap-zusatz").hidden = !(dg || ps);
+  }
+  function zusatzMittel(art) {
+    var liste = art === "dg" ? DATEN.duenger : DATEN.psm, v = $("f-z-" + art).value;
+    return v ? liste.find(function (x) { return String(x.id) === v; }) : null;
+  }
+  function zusatzAktiv(art) { return !$("wrap-z-" + art).hidden && !!$("f-z-" + art).value; }
+  function zusatzTotal(art) {
+    var m = zusatzMittel(art), pro = zahl($("f-z-" + art + "-proha").value);
+    $("z-" + art + "-total").textContent = m && pro ? "Total " + fmt(pro * flaecheTotal(), 2) + " " + m.einheit + " auf " + fmt(flaecheTotal(), 2) + " ha" : "";
+  }
+  [["dg", DATEN.duenger]].forEach(function (x) {    // zuletzt verwendete zuerst; Pflanzenschutz: zusatzPsmFuellen()
+    var sel = $("f-z-" + x[0]), zuletzt = x[1].filter(function (m) { return m.zuletzt; }), rest = x[1].filter(function (m) { return !m.zuletzt; });
+    [["Zuletzt verwendet", zuletzt], ["Alle", rest]].forEach(function (g) {
+      if (!g[1].length) return;
+      var og = document.createElement("optgroup"); og.label = g[0]; sel.appendChild(og);
+      g[1].forEach(function (m) { option(og, m.id, m.name + " (" + m.einheit + ")"); });
+    });
+  });
+
+  // ---------- Parzellen
+  function gewaehlteParz() { return PARZ.filter(function (p) { return s.parz.indexOf(p.id) >= 0; }); }
+  function flaecheTotal() {
+    var g = gewaehlteParz(), fl = zahl($("f-flaeche").value);
+    if (g.length === 1 && fl) return fl;
+    return g.reduce(function (t, p) { return t + (p.ha || 0); }, 0);
+  }
+  function parzZeigen() {
+    var q = $("p-suche").value.trim().toLowerCase(), box = $("p-liste"); box.innerHTML = "";
+    var liste = PARZ.filter(function (p) {
+      return !q || (p.nr + " " + p.name + " " + (p.kultur || "") + " " + (p.laufend || "")).toLowerCase().indexOf(q) >= 0 || s.parz.indexOf(p.id) >= 0;
+    });
+    // gewählte zuerst
+    liste.sort(function (a, b) { return (s.parz.indexOf(b.id) >= 0) - (s.parz.indexOf(a.id) >= 0); });
+    liste.forEach(function (p) {
+      var an = s.parz.indexOf(p.id) >= 0;
+      var b = knopf((an ? "✓ " : "") + (p.nr ? p.nr + "  " : "") + p.name,
+        fmt(p.ha, 2) + " ha" + ((p.laufend || p.kultur) ? " · " + (p.laufend || p.kultur) : "") + (p.hinweis ? " · ⚠ " + p.hinweis : ""), an);
+      b.onclick = function () { umschalten(p.id); };
+      box.appendChild(b);
+    });
+    if (!liste.length) box.innerHTML = '<p class="m-hinweis">Keine Parzelle gefunden.</p>';
+    var g = gewaehlteParz();
+    $("w-parz").textContent = g.length ? g.length + " gewählt · " + fmt(g.reduce(function (t, p) { return t + (p.ha || 0); }, 0), 2) + " ha" : "";
+    $("wrap-flaeche").hidden = g.length !== 1;
+    karteFaerben();
+    produkteZeigen(); zusatzPsmFuellen();
+    zusammenfassen();
+    geplantLaden();
+  }
+
+  // ---------- Geplantes aus der Planung übernehmen (Wunsch 25.12.2026)
+  var geplantSchluessel = "", URL_GEPLANT = {{ url_for('mobil')|tojson }} + "/geplant";
+  function geplantLaden() {
+    if (!istProdukt() || !s.parz.length) { geplantSchluessel = ""; $("wrap-geplant").hidden = true; return; }
+    var k = s.art + "|" + $("f-datum").value + "|" + s.parz.slice().sort().join(",");
+    if (k === geplantSchluessel) return;
+    geplantSchluessel = k;
+    var q = "?art=" + encodeURIComponent(s.art) + "&datum=" + encodeURIComponent($("f-datum").value) +
+            s.parz.map(function (id) { return "&p=" + id; }).join("");
+    fetch(URL_GEPLANT + q, { credentials: "same-origin" }).then(function (r) { return r.json(); })
+      .then(function (j) { if (k === geplantSchluessel) geplantZeigen(j.geplant || []); })
+      .catch(function () { $("wrap-geplant").hidden = true; });
+  }
+  function geplantZeigen(liste) {
+    var box = $("geplant-liste"); box.innerHTML = "";
+    $("wrap-geplant").hidden = !liste.length;
+    liste.forEach(function (g) {
+      var an = g.plan.length && g.plan.every(function (x) { return (s.plan || []).indexOf(x) >= 0; });
+      var mittel = g.mittel.map(function (m) { return m.name + (m.proha ? " " + m.proha + " " + m.einheit + "/ha" : ""); }).join(" + ");
+      var b = knopf((an ? "✓ " : "") + g.titel + (g.wann ? " · " + g.wann : ""),
+        mittel + " · " + g.parzellen.join(", ") + (g.kultur ? " · " + g.kultur + " " + g.jahr : ""), an);
+      b.onclick = function () { geplantUebernehmen(g); };
+      box.appendChild(b);
+    });
+    $("geplant-info").textContent = liste.length ? "Antippen übernimmt die Mittel und Mengen. Du kannst sie danach noch ändern. Beim Speichern gilt der Plan auf diesen Parzellen als erledigt." : "";
+  }
+  function geplantUebernehmen(g) {
+    var m = g.mittel.slice();
+    if (s.art !== "Pflanzenschutz") m = m.slice(0, 1);
+    var letzte = m.pop();
+    s.mischung = m.map(function (x) { return { id: x.id, proha: x.proha }; });
+    s.produkt = letzte.id; $("f-proha").value = letzte.proha || "";
+    s.plan = g.plan.slice();
+    $("pr-suche").value = "";
+    produkteZeigen(); mischungZeigen(); zusammenfassen(); speichereEntwurf();
+    geplantSchluessel = ""; geplantLaden();
+  }
+
+  function umschalten(id) {
+    var i = s.parz.indexOf(id);
+    if (i >= 0) s.parz.splice(i, 1); else s.parz.push(id);
+    parzZeigen(); speichereEntwurf();
+  }
+  function parzLaden() {
+    var d = $("f-datum").value;
+    fetch(URL_PARZ + "?datum=" + encodeURIComponent(d) + (karte ? "&karte=1" : ""), { credentials: "same-origin" })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        PARZ = j.parzellen;
+        var ids = PARZ.map(function (p) { return p.id; });
+        s.parz = s.parz.filter(function (id) { return ids.indexOf(id) >= 0; });
+        if (j.karte) karteDaten(j.karte);
+        parzZeigen();
+      }).catch(function () {});
+  }
+  $("p-suche").addEventListener("input", parzZeigen);
+  var parzJahr = $("f-datum").value.slice(0, 4);
+  $("f-datum").addEventListener("change", function () {
+    zusammenfassen(); speichereEntwurf();
+    parzLaden();           // Einteilung kann je nach Datum anders sein
+    parzJahr = $("f-datum").value.slice(0, 4);
+    geplantLaden();
+  });
+
+  // GPS (nur bei https bzw. localhost vom Browser erlaubt)
+  $("p-gps").onclick = function () {
+    var info = $("p-gps-info"); info.hidden = false;
+    if (!window.isSecureContext || !navigator.geolocation) {
+      info.textContent = "Die Position gibt der Browser nur über eine sichere Verbindung (https) frei. Bitte die Parzelle suchen oder auf der Karte antippen.";
+      return;
+    }
+    info.textContent = "Position wird bestimmt …";
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var c = pos.coords;
+      fetch(URL_WO + "?datum=" + $("f-datum").value + "&lat=" + c.latitude + "&lon=" + c.longitude, { credentials: "same-origin" })
+        .then(function (r) { return r.json(); }).then(function (j) {
+          if (!j.ids.length) { info.textContent = "Du stehst auf keiner Parzelle (Genauigkeit ± " + Math.round(c.accuracy) + " m)."; return; }
+          j.ids.forEach(function (id) { if (s.parz.indexOf(id) < 0) s.parz.push(id); });
+          var namen = PARZ.filter(function (p) { return j.ids.indexOf(p.id) >= 0; }).map(function (p) { return p.nr || p.name; });
+          info.textContent = "Gewählt: " + namen.join(", ") + " (± " + Math.round(c.accuracy) + " m)";
+          parzZeigen(); speichereEntwurf();
+          if (kartenObj) kartenObj.setView([c.latitude, c.longitude], 17);
+        });
+    }, function (e) { info.textContent = "Position nicht verfügbar: " + e.message; }, { enableHighAccuracy: true, timeout: 15000 });
+  };
+
+  // Karte
+  var karte = false, kartenObj = null, kartenLayer = null;
+  $("p-karte-knopf").onclick = function () {
+    karte = !karte; $("m-karte").hidden = !karte;
+    $("p-karte-knopf").classList.toggle("an", karte);
+    if (karte && !kartenObj && window.L) {
+      kartenObj = L.map("m-karte");
+      L.tileLayer("https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg",
+        { maxZoom: 20, maxNativeZoom: 19, attribution: "© swisstopo" }).addTo(kartenObj);
+      kartenObj.setView([47.5, 8.7], 13);
+      parzLaden();
+    } else if (kartenObj) { setTimeout(function () { kartenObj.invalidateSize(); }, 50); }
+  };
+  function karteDaten(fc) {
+    if (!kartenObj) return;
+    if (kartenLayer) kartenLayer.remove();
+    kartenLayer = L.geoJSON(fc, {
+      onEachFeature: function (f, layer) {
+        layer.bindTooltip(f.properties.nummer || f.properties.name, { sticky: true });
+        layer.on("click", function () {
+          var id = f.properties.id;
+          if (PARZ.some(function (p) { return p.id === id; })) { umschalten(id); return; }
+          // Schläge ohne eigene Grenze: Liste auf diese Parzelle eingrenzen
+          var schlaege = PARZ.filter(function (p) { return p.stamm === id; });
+          if (schlaege.length === 1) { umschalten(schlaege[0].id); return; }
+          $("p-suche").value = f.properties.nummer ? f.properties.nummer.split("-")[0] + "-" : f.properties.name;
+          parzZeigen();
+        });
+      }
+    }).addTo(kartenObj);
+    try { kartenObj.fitBounds(kartenLayer.getBounds(), { padding: [10, 10] }); } catch (e) {}
+    karteFaerben();
+  }
+  function karteFaerben() {
+    if (!kartenLayer) return;
+    kartenLayer.eachLayer(function (l) {
+      var id = l.feature.properties.id;
+      var an = s.parz.indexOf(id) >= 0 || PARZ.some(function (p) { return p.stamm === id && p.id !== id && !p.grenze && s.parz.indexOf(p.id) >= 0; });
+      l.setStyle({ color: an ? "#ffd400" : "#ffffff", weight: an ? 4 : 2, fillOpacity: an ? 0.35 : 0.08, fillColor: an ? "#ffd400" : "#ffffff" });
+    });
+  }
+
+  // ---------- Person, Maschine, Kultur
+  DATEN.mitarbeiter.forEach(function (m) { option($("f-person"), m.id, m.name); });
+  $("f-person").value = localStorage.getItem(LS_PERSON) || ICH;
+  if (!$("f-person").value) $("f-person").value = ICH;
+  (function () {      // eigene (zuletzt verwendete) Maschinen zuerst
+    var sel = $("f-maschine"), eigen = DATEN.maschinen.filter(function (m) { return m.eigen; }),
+        rest = DATEN.maschinen.filter(function (m) { return !m.eigen; });
+    if (!eigen.length) { rest.forEach(function (m) { option(sel, m.id, m.name); }); return; }
+    [["Zuletzt verwendet", eigen], ["Alle anderen", rest]].forEach(function (g) {
+      if (!g[1].length) return;
+      var og = document.createElement("optgroup"); og.label = g[0];
+      g[1].forEach(function (m) { option(og, m.id, m.name); });
+      sel.appendChild(og);
+    });
+  })();
+  DATEN.kulturen.forEach(function (k) { option($("f-kultur"), k.id, k.name); });
+  function sortenZeigen() {
+    var sel = $("f-sorte"), alt = sel.value; sel.innerHTML = '<option value="">– keine –</option>';
+    var k = DATEN.kulturen.find(function (k) { return String(k.id) === $("f-kultur").value; });
+    (k ? k.sorten : []).forEach(function (x) { option(sel, x.id, x.name); });
+    sel.value = alt; if (sel.value !== alt) sel.value = "";
+  }
+  $("f-kultur").addEventListener("change", function () { sortenZeigen(); zusatzPsmFuellen(); });
+
+  // ---------- Produkte
+  // ---------- nur Mittel, die für die Kultur(en) zugelassen sind (Wunsch 26.12.2026)
+  function filterKulturen() {      // Kulturen der gewählten Parzellen (bei der Saat: die gesäte Kultur)
+    var ids = [];
+    if (s.art === "Saat") { if ($("f-kultur").value) ids.push(Number($("f-kultur").value)); }
+    else gewaehlteParz().forEach(function (p) { if (p.kid && ids.indexOf(p.kid) < 0) ids.push(p.kid); });
+    return DATEN.kulturen.filter(function (k) { return ids.indexOf(k.id) >= 0; });
+  }
+  function kulturNamen(ks) { return ks.map(function (k) { return k.name; }).join(" und "); }
+  // "" = zugelassen, «nur …» = mit Einschränkung, null = nicht zugelassen, undefined = keine Angabe
+  function zulassung(m, ks) {
+    ks = ks.filter(function (k) { return k.zugeordnet; });
+    if (!ks.length || m.typ === "Blattdünger" || m.frei) return "";
+    if (m.status === "abgelaufen" || (m.bis && m.bis < $("f-datum").value)) return null;
+    if (!m.kult) return undefined;
+    var nur = [], bis = "";
+    for (var i = 0; i < ks.length; i++) {
+      var t = m.kult[ks[i].id];
+      if (t === undefined) return null;
+      var b = (m.kult_bis || {})[ks[i].id];      // Aufbrauchfrist nur für diese Kultur
+      if (b && b < $("f-datum").value) return null;
+      if (b && (!bis || b < bis)) bis = b;
+      if (t && nur.indexOf(t) < 0) nur.push(t);
+    }
+    if (bis) nur.push("bis " + bis.split("-").reverse().join("."));
+    return nur.length ? "nur " + nur.join(", ") : "";
+  }
+  function filterHinweis(ks) {
+    var teile = [], ohne = ks.filter(function (k) { return !k.zugeordnet; });
+    if (!gewaehlteParz().length) return "Parzelle wählen, dann erscheinen nur die Mittel, die für die Kultur zugelassen sind.";
+    var mit = ks.filter(function (k) { return k.zugeordnet; });
+    if (mit.length) teile.push("Nur Mittel, die für " + kulturNamen(mit) + " zugelassen sind (BLV-Verzeichnis).");
+    if (ohne.length) teile.push(kulturNamen(ohne) + ": Kultur nicht zugeordnet, Zulassung selber prüfen.");
+    var leer = gewaehlteParz().filter(function (p) { return !p.kid; });
+    if (leer.length) teile.push(leer.map(function (p) { return p.nr || p.name; }).join(", ") + ": am Datum keine laufende Kultur, Zulassung selber prüfen.");
+    return teile.join(" ");
+  }
+  function zusatzPsmFuellen(wahl) {     // «Gleichzeitig gespritzt mit»: zuletzt verwendete zuerst
+    var sel = $("f-z-psm"), wert = String(wahl || sel.value || ""), ks = filterKulturen();
+    var liste = DATEN.psm.filter(function (m) { return zulassung(m, ks) !== null || String(m.id) === wert; });
+    while (sel.options.length > 1) sel.remove(1);
+    [].slice.call(sel.querySelectorAll("optgroup")).forEach(function (g) { g.remove(); });
+    [["Zuletzt verwendet", true], ["Alle", false]].forEach(function (g) {
+      var og = document.createElement("optgroup"); og.label = g[0];
+      liste.filter(function (m) { return !!m.zuletzt === g[1]; }).forEach(function (m) {
+        option(og, m.id, m.name + " (" + m.einheit + ")" + (zulassung(m, ks) === null ? " ⚠ nicht zugelassen" : "")); });
+      if (og.children.length) sel.appendChild(og);
+    });
+    sel.value = wert;
+  }
+  function produktListe() { return s.art === "Pflanzenschutz" ? DATEN.psm : DATEN.duenger; }
+  function freiesMittel(id) {
+    id = String(id || "");
+    if (id.indexOf("frei:") !== 0) return null;
+    return { id: id, name: id.slice(5) + " (neu)", einheit: s.art === "Pflanzenschutz" ? "l" : "kg", frei: true };
+  }
+  function produkt() { var id = s.produkt; return freiesMittel(id) || produktListe().find(function (m) { return String(m.id) === String(id); }); }
+  function produkteZeigen() {
+    if (!istProdukt()) return;
+    var q = $("pr-suche").value.trim().toLowerCase(), box = $("pr-liste"); box.innerHTML = "";
+    var liste = produktListe().filter(function (m) { return !q || m.name.toLowerCase().indexOf(q) >= 0; });
+    var p = produkt(), psmArt = s.art === "Pflanzenschutz", ks = psmArt ? filterKulturen() : [];
+    var gefiltert = ks.some(function (k) { return k.zugeordnet; }), weg = [];
+    $("pr-filter").textContent = psmArt ? filterHinweis(ks) : "";
+    if (gefiltert) {
+      weg = liste.filter(function (m) { return zulassung(m, ks) === null; });
+      liste = liste.filter(function (m) { return weg.indexOf(m) < 0; });
+      // zugelassene (zuletzt verwendete zuerst), dann verwendete Blattdünger, dann Hilfsstoffe ohne Kulturangabe
+      var rang = function (m) { return m.typ === "Blattdünger" ? 1 : zulassung(m, ks) === undefined ? 2 : 0; };
+      if (!q) liste = liste.filter(function (m) { return rang(m) !== 1 || m.zuletzt; });
+      liste = [0, 1, 2].reduce(function (a, r) { return a.concat(liste.filter(function (m) { return rang(m) === r; })); }, []);
+    }
+    else if (!q) liste = liste.filter(function (m) { return m.zuletzt || (p && m.id === p.id); }).slice(0, 8);
+    if (p && liste.indexOf(p) < 0) liste.unshift(p);
+    liste.slice(0, gefiltert ? 200 : 40).forEach(function (m) {
+      var an = p && m.id === p.id, zul = gefiltert ? zulassung(m, ks) : "";
+      zul = zul === null ? "⚠ nicht zugelassen" : zul === undefined ? (m.nummer ? "ohne Kulturangabe" : "Hilfsstoff ohne Zulassungsnummer") : zul;
+      var b = knopf((an ? "✓ " : "") + m.name, [m.zuletzt ? "zuletzt verwendet" : "", m.empfohlen ? "empfohlen " + m.empfohlen : "", m.typ || "", zul].filter(Boolean).join(" · "), an);
+      b.onclick = function () { s.produkt = an ? "" : m.id; produkteZeigen(); zusammenfassen(); speichereEntwurf(); };
+      box.appendChild(b);
+    });
+    if (q && weg.length) {
+      var w = document.createElement("p"); w.className = "m-hinweis";
+      w.textContent = "Nicht zugelassen für " + kulturNamen(ks.filter(function (k) { return k.zugeordnet; })) + ": " +
+        weg.slice(0, 8).map(function (m) { return m.name; }).join(", ") + (weg.length > 8 ? " …" : "");
+      box.appendChild(w);
+    } else if (!liste.length) box.innerHTML = '<p class="m-hinweis">' + (q ? "Nichts gefunden." : gefiltert ? "Kein erfasstes Mittel ist dafür zugelassen." : "Noch nichts verwendet – bitte suchen.") + "</p>";
+    var ein = p ? p.einheit : (s.art === "Pflanzenschutz" ? "l" : "kg");
+    $("proha-lbl").textContent = "Menge pro ha (" + ein + "/ha)";
+    var info = [];
+    if (p && p.empfohlen) info.push("Empfohlen: " + p.empfohlen + " (Eingabe in " + ein + "/ha)");
+    if (p && s.art === "Pflanzenschutz") {
+      if (p.status === "abgelaufen") info.push("⚠ Bewilligung: " + p.status);
+      else if (gefiltert && zulassung(p, ks) === null) info.push("⚠ " + p.name + " ist für " + kulturNamen(ks) + " nicht zugelassen");
+      info.push("Wartefrist und Auflagen gemäss Etikette beachten.");
+    }
+    $("pr-info").textContent = info.join(" · ");
+    mischungZeigen();
+  }
+  // ---------- Tankmischung (mehrere Pflanzenschutzmittel in einem Durchgang)
+  function mittelName(id) { if (freiesMittel(id)) return freiesMittel(id).name; var m = DATEN.psm.find(function (x) { return String(x.id) === String(id); }); return m ? m.name : "?"; }
+  function mittelEinheit(id) { if (freiesMittel(id)) return "l"; var m = DATEN.psm.find(function (x) { return String(x.id) === String(id); }); return m ? m.einheit : ""; }
+  function verboten(id, ks) { var m = DATEN.psm.find(function (x) { return String(x.id) === String(id); }); return !!m && zulassung(m, ks) === null; }
+  function mischungZeigen() {
+    $("wrap-mischung").hidden = s.art !== "Pflanzenschutz";
+    var box = $("mischung-liste"), ks = filterKulturen(); box.innerHTML = "";
+    (s.mischung || []).forEach(function (m, i) {
+      var z = document.createElement("div"); z.className = "m-hinweis";
+      z.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #ddd";
+      z.innerHTML = "<span>✓ " + esc(mittelName(m.id)) + " · " + esc(m.proha) + " " + esc(mittelEinheit(m.id)) + "/ha" + (verboten(m.id, ks) ? " · ⚠ nicht zugelassen" : "") + "</span>";
+      var x = document.createElement("button"); x.type = "button"; x.className = "m-knopf"; x.textContent = "✕"; x.style.width = "auto";
+      x.onclick = function () { s.mischung.splice(i, 1); mischungZeigen(); zusammenfassen(); speichereEntwurf(); };
+      z.appendChild(x); box.appendChild(z);
+    });
+  }
+  $("mischung-plus").onclick = function () {
+    fehler("");
+    if (!s.produkt) return fehler("Bitte zuerst ein Mittel wählen.");
+    if (!zahl($("f-proha").value)) return fehler("Bitte die Menge pro ha für dieses Mittel angeben.");
+    if ((s.mischung || []).some(function (m) { return String(m.id) === String(s.produkt); })) return fehler("Dieses Mittel ist schon in der Mischung.");
+    s.mischung = (s.mischung || []).concat([{ id: s.produkt, proha: $("f-proha").value }]);
+    s.produkt = ""; $("f-proha").value = ""; $("pr-suche").value = "";
+    produkteZeigen(); zusammenfassen(); speichereEntwurf();
+  };
+  $("pr-suche").addEventListener("input", produkteZeigen);
+  $("ma-frei-knopf").onclick = function () {
+    var i = $("f-maschine-frei"); i.hidden = !i.hidden;
+    if (!i.hidden) { $("f-maschine").value = ""; i.focus(); } else { i.value = ""; }
+    zusammenfassen(); speichereEntwurf();
+  };
+  $("f-maschine-frei").addEventListener("input", function () { if (this.value.trim()) $("f-maschine").value = ""; zusatzZeigen(); });
+  $("f-maschine").addEventListener("change", function () {
+    if (this.value) { $("f-maschine-frei").value = ""; $("f-maschine-frei").hidden = true; }
+    zusatzZeigen();
+  });
+  $("pr-frei-knopf").onclick = function () {
+    $("wrap-frei").hidden = !$("wrap-frei").hidden;
+    if (!$("wrap-frei").hidden) { $("pr-frei").value = $("pr-suche").value.trim(); $("pr-frei").focus(); }
+  };
+  $("pr-frei-ok").onclick = function () {
+    fehler("");
+    var name = $("pr-frei").value.trim();
+    if (!name) return fehler("Bitte den Namen des Mittels eintippen.");
+    s.produkt = "frei:" + name; $("wrap-frei").hidden = true; $("pr-frei").value = ""; $("pr-suche").value = "";
+    produkteZeigen(); zusammenfassen(); speichereEntwurf();
+  };
+
+  // ---------- Zusammenfassung
+  function totalText() {
+    var fl = flaecheTotal(), p = produkt(), pro = zahl($("f-proha").value);
+    if (istProdukt()) {
+      $("proha-total").textContent = pro && fl ? "Total: " + fmt(pro * fl, 2) + " " + (p ? p.einheit : "") + " auf " + fmt(fl, 2) + " ha" : "";
+    }
+    var m = zahl($("f-menge").value), e = $("f-einheit").value;
+    $("menge-total").textContent = m && fl && /\/ha$/.test(e) ? "Total: " + fmt(m * fl, 2) + " " + e.replace("/ha", "") + " auf " + fmt(fl, 2) + " ha" : "";
+  }
+  function ernteKultur() {      // laufende Kultur (mit Sorte) der gewählten Parzellen
+    var g = gewaehlteParz();
+    if (!g.length) return "";
+    var k = [];
+    g.forEach(function (p) { var t = p.laufend || "keine laufende Kultur"; if (k.indexOf(t) < 0) k.push(t); });
+    return k.join(", ") + (k.length > 1 ? " (verschieden: wird ohne Kultur gespeichert)" : "");
+  }
+  function zusammenfassen() {
+    totalText();
+    $("ernte-kultur").textContent = ernteKultur() || "– zuerst Parzelle wählen –";
+    var g = gewaehlteParz(), zeilen = [];
+    function z(t, w) { if (w) zeilen.push("<dt>" + esc(t) + "</dt><dd>" + esc(w) + "</dd>"); }
+    z("Arbeit", s.art);
+    z("Parzellen", g.map(function (p) { return (p.nr ? p.nr + " " : "") + p.name; }).join(", ") || "– noch keine –");
+    z("Fläche", g.length ? fmt(flaecheTotal(), 2) + " ha" : "");
+    var d = $("f-datum").value;
+    z("Datum", d ? d.split("-").reverse().join(".") : "");
+    z("Person", $("f-person").selectedOptions[0] && $("f-person").selectedOptions[0].textContent);
+    if ($("f-maschine-frei").value.trim()) z("Maschine", $("f-maschine-frei").value.trim() + " (neu)");
+    else if ($("f-maschine").value) z("Maschine", $("f-maschine").selectedOptions[0].textContent);
+    if (istProdukt()) {
+      var p = produkt(), pro = zahl($("f-proha").value);
+      (s.art === "Pflanzenschutz" ? s.mischung || [] : []).forEach(function (m) {
+        z("Mittel", mittelName(m.id) + " · " + m.proha + " " + mittelEinheit(m.id) + "/ha · total " + fmt(zahl(m.proha) * flaecheTotal(), 2) + " " + mittelEinheit(m.id));
+      });
+      z("Mittel", p ? p.name : ((s.mischung || []).length ? "" : "– noch keines –"));
+      z("Menge", pro ? fmt(pro, 3) + " " + (p ? p.einheit : "") + "/ha · total " + fmt(pro * flaecheTotal(), 2) + " " + (p ? p.einheit : "") : "");
+    }
+    if (s.art === "Saat" || s.art === "Ernte") {
+      if (s.art === "Ernte") z("Kultur", ernteKultur());
+      else z("Kultur", $("f-kultur").value ? $("f-kultur").selectedOptions[0].textContent + ($("f-sorte").value ? " – " + $("f-sorte").selectedOptions[0].textContent : "") : "");
+      z(s.art === "Ernte" ? "Ertrag" : "Saatmenge", $("f-menge").value ? $("f-menge").value + " " + $("f-einheit").value : "");
+    }
+    if (!istProdukt()) z("Arbeit", $("f-arbeit").value);
+    ["dg", "psm"].forEach(function (art) {
+      zusatzTotal(art);
+      if (!zusatzAktiv(art)) return;
+      var m = zusatzMittel(art), pro = zahl($("f-z-" + art + "-proha").value);
+      z(art === "dg" ? "Dünger" : "Pflanzenschutz", (m ? m.name : "") + (pro ? " · " + fmt(pro, 3) + " " + m.einheit + "/ha · total " + fmt(pro * flaecheTotal(), 2) + " " + m.einheit : ""));
+    });
+    if (s.art === "Bodenbearbeitung") z("Tiefe", $("f-tiefe").value ? $("f-tiefe").value + " cm" : "");
+    if (s.art === "Ernte" && $("f-abschluss").checked) z("Kultur", "wird abgeschlossen");
+    z("Bemerkung", $("f-bemerkung").value);
+    $("summe").innerHTML = zeilen.join("");
+    $("w-wann").textContent = d ? d.split("-").reverse().join(".") : "";
+  }
+  ["f-person", "f-maschine", "f-maschine-frei", "f-proha", "f-kultur", "f-sorte", "f-arbeit", "f-tiefe", "f-menge", "f-einheit",
+   "f-abschluss", "f-flaeche", "f-bemerkung", "f-z-dg", "f-z-dg-proha", "f-z-psm", "f-z-psm-proha"].forEach(function (id) {
+    $(id).addEventListener("input", function () { zusammenfassen(); speichereEntwurf(); });
+    $(id).addEventListener("change", function () { zusammenfassen(); speichereEntwurf(); });
+  });
+  $("f-person").addEventListener("change", function () { localStorage.setItem(LS_PERSON, $("f-person").value); });
+
+  // ---------- Entwurf (bleibt bei Funkloch / Neuladen erhalten)
+  var FELDER = ["f-datum", "f-person", "f-maschine", "f-maschine-frei", "f-proha", "f-kultur", "f-sorte", "f-arbeit", "f-tiefe",
+                "f-menge", "f-einheit", "f-flaeche", "f-bemerkung", "f-z-dg", "f-z-dg-proha", "f-z-psm", "f-z-psm-proha"];
+  function entwurf() {
+    var e = { art: s.art, parz: s.parz.slice(), produkt: s.produkt, mischung: (s.mischung || []).slice(), plan: (s.plan || []).slice(), abschluss: $("f-abschluss").checked, felder: {} };
+    FELDER.forEach(function (id) { e.felder[id] = $(id).value; });
+    return e;
+  }
+  function speichereEntwurf() { try { localStorage.setItem(LS_ENTWURF, JSON.stringify(entwurf())); } catch (e) {} }
+  function ladeEntwurf(e) {
+    s.art = e.art || ""; s.parz = e.parz || []; s.produkt = e.produkt || ""; s.mischung = e.mischung || []; s.plan = e.plan || [];
+    artenZeigen(); felderZeigen(); zusatzPsmFuellen((e.felder || {})["f-z-psm"]);
+    Object.keys(e.felder || {}).forEach(function (id) { if ($(id)) $(id).value = e.felder[id]; });
+    sortenZeigen(); if (e.felder && e.felder["f-sorte"]) $("f-sorte").value = e.felder["f-sorte"];
+    $("f-maschine-frei").hidden = !$("f-maschine-frei").value;
+    $("f-abschluss").checked = !!e.abschluss;
+    zusatzZeigen();
+    if ($("f-datum").value.slice(0, 4) !== parzJahr) parzLaden();
+    parzZeigen();
+  }
+
+  // ---------- Senden
+  function formDaten(e) {
+    var f = new FormData();
+    f.append("csrf_token", CSRF); f.append("uid", e.uid); f.append("art", e.art);
+    e.parz.forEach(function (id) { f.append("parzellen", id); });
+    var w = e.felder;
+    f.append("datum", w["f-datum"]); f.append("mitarbeiter_id", w["f-person"]); f.append("maschine_id", w["f-maschine"]);
+    f.append("maschine_frei", w["f-maschine-frei"] || "");
+    (e.art === "Pflanzenschutz" ? e.mischung || [] : []).forEach(function (m) { f.append("produkt_id", m.id); f.append("pro_ha", zahlText(m.proha)); });
+    if (e.produkt || !(e.mischung || []).length) { f.append("produkt_id", e.produkt || ""); f.append("pro_ha", zahlText(w["f-proha"])); }
+    var mitKultur = e.art === "Saat";      // Ernte: Kultur/Sorte bestimmt der Server aus der Saat
+    f.append("kultur_id", mitKultur ? w["f-kultur"] : ""); f.append("sorte_id", mitKultur ? w["f-sorte"] : ""); f.append("arbeit", w["f-arbeit"]);
+    f.append("tiefe_cm", zahlText(w["f-tiefe"])); f.append("menge", zahlText(w["f-menge"])); f.append("einheit", w["f-einheit"]);
+    f.append("flaeche_ha", e.parz.length === 1 ? zahlText(w["f-flaeche"]) : ""); f.append("bemerkung", w["f-bemerkung"]);
+    if (e.abschluss) f.append("kultur_abschliessen", "1");
+    (e.plan || []).forEach(function (x) { f.append("plan", x); });
+    if (e.art !== "Düngung" && e.art !== "Pflanzenschutz") {
+      f.append("zusatz_duenger_id", w["f-z-dg"] || ""); f.append("zusatz_duenger_proha", zahlText(w["f-z-dg-proha"]));
+      f.append("zusatz_psm_id", w["f-z-psm"] || ""); f.append("zusatz_psm_proha", zahlText(w["f-z-psm-proha"]));
+    }
+    return f;
+  }
+  function senden(e) {
+    return fetch(URL_SPEICHERN, { method: "POST", body: formDaten(e), credentials: "same-origin" })
+      .then(function (r) {
+        var typ = r.headers.get("Content-Type") || "";
+        if (typ.indexOf("json") < 0) throw { anmelden: true };
+        return r.json();
+      });
+  }
+  function warteschlange() { try { return JSON.parse(localStorage.getItem(LS_WARTE) || "[]"); } catch (x) { return []; } }
+  function setzeWarteschlange(l) { localStorage.setItem(LS_WARTE, JSON.stringify(l)); warteZeigen(); }
+  function warteZeigen() {
+    var l = warteschlange();
+    $("warte").hidden = !l.length;
+    $("warte-text").textContent = l.length + " Eintrag/Einträge noch nicht gesendet (keine Verbindung).";
+  }
+  function warteSenden() {
+    var l = warteschlange();
+    if (!l.length) return;
+    var e = l[0];
+    senden(e).then(function (j) {
+      if (j.ok) { setzeWarteschlange(warteschlange().filter(function (x) { return x.uid !== e.uid; }));
+        meldung("ok", "Nachgesendet: " + j.meldung); letzteLaden(); warteSenden(); }
+      else { setzeWarteschlange(warteschlange().filter(function (x) { return x.uid !== e.uid; }));
+        ladeEntwurf(e); fehler(j.fehler + " (Eintrag zurück ins Formular geholt)"); }
+    }).catch(function (x) { if (x && x.anmelden) meldung("fehler", "Bitte neu anmelden, dann „Senden“."); });
+  }
+  $("warte-senden").onclick = warteSenden;
+  window.addEventListener("online", warteSenden);
+
+  function meldung(art, text) { $("m-meldung").innerHTML = '<div class="m-' + (art === "ok" ? "ok" : "fehler") + '">' + esc(text) + "</div>"; }
+  function fehler(text) { $("m-fehler").innerHTML = text ? '<div class="m-fehler">' + esc(text) + "</div>" : ""; }
+
+  $("speichern").onclick = function () {
+    fehler("");
+    if (!s.art) return fehler("Bitte die Art wählen.");
+    if (!s.parz.length) return fehler("Bitte mindestens eine Parzelle wählen.");
+    var dj = parseInt(($("f-datum").value || "").slice(0, 4), 10), jj = new Date().getFullYear();
+    if (!(dj >= 2000 && dj <= jj + 2)) return fehler("Das Datum ist nicht plausibel (Jahr 2000 bis " + (jj + 2) + "). Tippfehler?");
+    var mischung = s.art === "Pflanzenschutz" ? (s.mischung || []) : [];
+    if (istProdukt() && !s.produkt && !mischung.length) return fehler("Bitte das Mittel wählen.");
+    if (istProdukt() && (s.produkt || !mischung.length) && !zahl($("f-proha").value)) return fehler("Bitte die Menge pro ha angeben.");
+    if (s.produkt && mischung.some(function (m) { return String(m.id) === String(s.produkt); })) return fehler("Dieses Mittel ist schon in der Mischung.");
+    if (zusatzAktiv("dg") && !zahl($("f-z-dg-proha").value)) return fehler("Bitte die Menge Dünger pro ha angeben.");
+    if (zusatzAktiv("psm") && !zahl($("f-z-psm-proha").value)) return fehler("Bitte die Menge Pflanzenschutzmittel pro ha angeben.");
+    var e = entwurf(); e.uid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    var knopfEl = $("speichern"); knopfEl.disabled = true; knopfEl.textContent = "Speichere …";
+    senden(e).then(function (j) {
+      if (!j.ok) { fehler(j.fehler); return; }
+      fertig(j.meldung);
+    }).catch(function (x) {
+      if (x && x.anmelden) { fehler("Du bist nicht mehr angemeldet. Bitte die Seite neu laden und anmelden – die Eingabe bleibt gespeichert."); return; }
+      var l = warteschlange(); l.push(e); setzeWarteschlange(l);
+      fertig("Keine Verbindung: Eintrag ist auf dem Handy gespeichert und wird gesendet, sobald wieder Netz da ist.");
+    }).then(function () { knopfEl.disabled = false; knopfEl.textContent = "Speichern"; });
+  };
+  function fertig(text) {
+    $("fertig-text").textContent = text;
+    $("b-fertig").hidden = false; $("rest").hidden = true; $("b-art").hidden = true;
+    $("b-fertig").scrollIntoView({ behavior: "smooth" });
+    letzteLaden();
+  }
+  $("nochmals").onclick = function () {       // gleiche Angaben, andere Parzelle(n)
+    s.parz = []; $("f-flaeche").value = "";
+    $("b-fertig").hidden = true; $("b-art").hidden = false; artenZeigen(); parzZeigen(); speichereEntwurf();
+    $("m-meldung").innerHTML = ""; $("b-parz").scrollIntoView({ behavior: "smooth" });
+  };
+  $("neu").onclick = function () {
+    localStorage.removeItem(LS_ENTWURF);
+    s = { art: "", parz: [], produkt: "", mischung: [], plan: [] };
+    FELDER.forEach(function (id) { if (id !== "f-person" && id !== "f-datum") $(id).value = ""; });
+    $("f-datum").value = {{ heute|tojson }}; $("f-abschluss").checked = false; $("pr-suche").value = ""; $("p-suche").value = "";
+    $("b-fertig").hidden = true; $("b-art").hidden = false; $("m-meldung").innerHTML = "";
+    artenZeigen(); felderZeigen(); parzZeigen(); window.scrollTo(0, 0);
+  };
+
+  // ---------- Zuletzt erfasst
+  function letzteZeigen() {
+    var ul = $("letzte"); ul.innerHTML = "";
+    if (!LETZTE.length) { ul.innerHTML = '<li class="m-hinweis">Noch nichts erfasst.</li>'; return; }
+    LETZTE.forEach(function (x) {
+      var li = document.createElement("li");
+      li.innerHTML = "<strong>" + esc(x.datum) + " · " + esc(x.art) + "</strong> " + esc(x.parzellen) +
+        '<div class="m-hinweis">' + esc(x.text) + (x.person ? " · " + esc(x.person) : "") + "</div>" +
+        '<div class="aktionen"><a class="btn" href="' + esc(x.bearbeiten) + '">Ändern</a>' +
+        '<button type="button" class="btn danger-outline">Löschen</button></div>';
+      li.querySelector("button").onclick = function () {
+        if (!confirm(x.datum + " " + x.art + " " + x.parzellen + " löschen?")) return;
+        var f = new FormData(); f.append("csrf_token", CSRF); f.append("zurueck", "/mobil");
+        fetch(x.loeschen, { method: "POST", body: f, credentials: "same-origin" })
+          .then(function () { meldung("ok", "Gelöscht: " + x.datum + " " + x.art + " " + x.parzellen); letzteLaden(); })
+          .catch(function () { meldung("fehler", "Löschen braucht eine Verbindung."); });
+      };
+      ul.appendChild(li);
+    });
+  }
+  function letzteLaden() {
+    fetch(URL_LETZTE, { credentials: "same-origin" }).then(function (r) { return r.json(); })
+      .then(function (j) { LETZTE = j.letzte; letzteZeigen(); }).catch(function () {});
+  }
+
+  // ---------- Start
+  artenZeigen(); felderZeigen(); parzZeigen(); letzteZeigen(); warteZeigen();
+  try { var e = JSON.parse(localStorage.getItem(LS_ENTWURF) || "null"); if (e && e.art) ladeEntwurf(e); } catch (x) {}
+  zusammenfassen();
+  if (navigator.onLine) warteSenden();
+})();
+</script>
+</body>
+</html>

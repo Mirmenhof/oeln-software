@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Düngung{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ 'Düngung bearbeiten' if modus == 'bearbeiten' else 'Düngung erfassen' }}</h1></div>
+<div class="card narrow">
+  {% set mittel_feld = 'duengemittel_id' %}{% set mittel_label = 'Düngemittel' %}{% set pro_ha_feld = 'menge_pro_ha' %}
+  {% set zurueck_url = url_for('duengung_liste') %}
+  {% macro einheit_fn(m) %}{{ m.lagereinheit or 'kg' }}{% endmacro %}
+  {% macro hinweis_fn(m) %}{% if not m.inventarisieren %}Wird nicht inventarisiert (z. B. Hofdünger) — Düngung wird erfasst, aber kein Lagerverbrauch gebucht.{% endif %}{% endmacro %}
+  {% macro daten_fn(m) %} data-gehalt="{{ {'ein': m.einheit or '', 'le': m.lagereinheit or '', 'n': m.nges or 0, 'p2o5': m.p2o5 or 0, 'k2o': m.k2o or 0, 'mg': m.mg or 0}|tojson|forceescape }}"{% endmacro %}
+  {% set mit_bedarf = true %}{% set ausser_id = duengung.id if duengung else '' %}
+  {% include "_einsatz_form.html" %}
+</div>
+{% endblock %}

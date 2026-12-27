@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% block title %}Parzellen{% endblock %}
+{% block content %}
+{% include "_karte_assets.html" %}
+<div class="page-head">
+  <h1>Parzellen</h1>
+  <div class="form-actions">
+    <a href="{{ url_for('kantonsflaechen') }}" class="btn ghost">Kantonsflächen</a>
+    <a href="{{ url_for('parzellen_zusammenlegen_route') }}" class="btn ghost">Zusammenlegen …</a>
+    <a href="{{ url_for('parzelle_neu') }}" class="btn primary">Parzelle anlegen</a>
+  </div>
+</div>
+
+<div class="jahres-banner">Bewirtschaftungsjahr <strong>{{ jahr }}</strong>: Parzellen-Stand per {{ stand|datum_de }}{% if ansicht == 'aktuell' and stand != standard_stand %} (von Hand gewählt){% endif %},
+  Kultur = Hauptkultur mit Ernte {{ jahr }}. Jahr oben rechts ändern.</div>
+<form method="get" class="filter-bar card" style="padding:12px 16px">
+  <label class="inline-check"><input type="radio" name="ansicht" value="aktuell" {{ 'checked' if ansicht == 'aktuell' }} onchange="this.form.submit()"> Gültige Parzellen per</label>
+  <input type="date" name="stand" value="{{ stand.isoformat() }}" style="width:auto" onchange="this.form.ansicht.value='aktuell'; this.form.submit()">
+  {% if stand != standard_stand %}<a href="{{ url_for('parzellen_liste') }}" class="btn small ghost">Stand {{ jahr }}</a>{% endif %}
+  {% if ansicht == 'aktuell' %}<label class="inline-check" title="Parzellen, die {{ jahr }} nicht bewirtschaftet werden oder aufgegeben sind – z. B. zum Reaktivieren"><input type="checkbox" name="hist" value="1" {{ 'checked' if einblenden }} onchange="this.form.submit()"> Historische / nicht bewirtschaftete einblenden ({{ summen.ausgeblendet }})</label>{% endif %}
+  <label class="inline-check"><input type="radio" name="ansicht" value="alle" {{ 'checked' if ansicht == 'alle' }} onchange="this.form.submit()"> Alle Versionen (alle Jahre)</label>
+  <select name="bw" onchange="this.form.submit()" style="width:auto" title="Bewirtschafter {{ jahr }}">
+    <option value="">alle Bewirtschafter</option>
+    {% for b in alle_bewirtschafter() %}<option value="{{ b.id }}" {{ 'selected' if bw_filter == b.id|string }}>{{ b.name }}</option>{% endfor %}
+    <option value="ohne" {{ 'selected' if bw_filter == 'ohne' }}>ohne Bewirtschafter</option>
+  </select>
+  <input type="search" id="parz-filter" placeholder="Suchen: Nummer, Name, Nutzungsart, Kultur …" style="min-width:240px">
+  <noscript><button type="submit" class="btn small">Anzeigen</button></noscript>
+</form>
+
+<div class="stat-bar">
+  <div class="stat-chip static">
+    <span class="num">{{ summen.anzahl }}</span>
+    <span class="lbl">{{ 'bewirtschaftete Parzellen per ' ~ (stand|datum_de) ~ (' (' ~ summen.ausgeblendet ~ ' ausgeblendet)' if summen.ausgeblendet and not einblenden else '') if ansicht == 'aktuell' else 'Parzellen-Versionen' ~ (' (' ~ summen.historisch ~ ' historisch)' if summen.historisch else '') }}</span>
+  </div>
+  <div class="stat-chip static">
+    <span class="num">{{ '%.2f'|format(summen.flaeche) }}</span>
+    <span class="lbl">ha bewirtschaftete Fläche{{ ' (nur aktuelle)' if ansicht == 'alle' }}</span>
+  </div>
+  {% if summen.flaeche_aktiv|round(4) != summen.flaeche|round(4) %}
+  <div class="stat-chip static">
+    <span class="num">{{ '%.2f'|format(summen.flaeche_aktiv) }}</span>
+    <span class="lbl">ha davon aktiv</span>
+  </div>
+  {% endif %}
+  <div class="stat-chip static">
+    <span class="num">{{ '%.2f'|format(summen.geo) }}</span>
+    <span class="lbl">ha geographische Fläche</span>
+  </div>
+</div>
+
+{% if karte.features %}
+<div class="card">
+  <h2 style="margin-bottom:8px">Übersichtskarte</h2>
+  <div id="karte" class="karte gross"></div>
+  <p class="hint small" style="margin-top:6px">{{ karte.features|length }} von {{ summen.anzahl }} Parzellen haben eine Schlaggrenze. Klick auf eine Fläche öffnet die Parzelle.</p>
+</div>
+{% endif %}
+
+<div class="card">
+  {% if pro_bewirtschafter %}<p class="small" style="margin:0 0 8px">Fläche {{ jahr }} pro Bewirtschafter:
+    {% for bw, ha in pro_bewirtschafter %}<span class="bw-kurz" style="--bw:{{ bw.farbe if bw else '#999' }}">{{ bw.kurz if bw else 'ohne' }}</span>
+    {{ bw.name if bw else 'ohne Bewirtschafter' }} {{ '%.2f'|format(ha) }} ha{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if current_user.is_admin %}
+  <form method="post" action="{{ url_for('parzellen_bewirtschafter_setzen') }}" id="bw-form" class="filter-bar" style="margin-bottom:8px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="zurueck" value="{{ request.full_path }}">
+    <span class="small">Angekreuzte (<span id="bw-anzahl">0</span>): Bewirtschafter</span>
+    <select name="bewirtschafter_id" style="width:auto"><option value="">– Eintrag entfernen –</option>
+      {% for b in alle_bewirtschafter(True) %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select>
+    <span class="small">ab Jahr</span><input type="number" name="jahr" value="{{ jahr }}" min="2000" max="2100" style="width:90px">
+    <button type="submit" class="btn small">Setzen</button>
+  </form>
+  {% endif %}
+  <div class="table-scroll">
+    <table class="sortable" id="parz-tabelle">
+      <thead>
+        <tr><th>{% if current_user.is_admin %}<input type="checkbox" id="bw-alle" title="alle ankreuzen">{% endif %}</th><th>Nummer</th><th>Name</th><th>Nutzungsart</th><th class="num">Bewirtsch. Fläche</th>
+          <th>Kultur {{ jahr }}</th><th>Bewirtschafter</th><th>Status</th><th>Saat</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% macro zeile(p) %}
+        <tr class="{{ '' if status_im_jahr(p, jahr)[1] == 'ok' and bewirtschaftet(p, jahr) else 'hist' }}">
+          <td>{% if current_user.is_admin %}<input type="checkbox" name="ids" value="{{ p.id }}" form="bw-form" class="bw-wahl">{% endif %}</td>
+          <td><a href="{{ url_for('parzelle_detail', pid=p.id) }}">{{ p.nummer or '–' }}</a></td>
+          <td><a href="{{ url_for('parzelle_detail', pid=p.id) }}">{{ p.name }}</a>{% if p.geometrie %} <span title="Schlaggrenze vorhanden">🗺</span>{% elif stammparzelle(p).id != p.id %}
+            <br><a class="small muted" href="{{ url_for('parzelle_einteilung', pid=stammparzelle(p).id, jahr=jahr, modus='neu') }}">Grenze fehlt – mit Schnittlinie einteilen</a>{% endif %}</td>
+          <td>{{ p.nutzungsart or '–' }}</td>
+          <td class="num" data-sort="{{ p.flaeche_ha }}">{{ p.flaeche_ha|ha4 }} ha</td>
+          {% set kt = kultur_text(p, jahr) %}
+          <td>{{ kt.haupt or '–' }}{% if kt.geplant %} <small class="muted" title="in der Zeitlinie geplant – noch keine Einträge">(geplant)</small>{% endif %}{% if kt.fremd %} <small class="muted" title="Bewirtschaftung durch Dritte – zählt nur für die Fruchtfolge">(Dritte)</small>{% if not kt.haupt and kt.vorschlag %} <small class="muted" title="{{ kt.vorschlag_quelle }} – auf der Parzellenseite bestätigen">Vorschlag: {{ kt.vorschlag.name }}?</small>{% endif %}{% endif %}{% if kt.zwischen %}<br><small class="muted">Zwischenkultur: {{ kt.zwischen }}</small>{% endif %}</td>
+          {% set bwq = bewirtschafter_im_jahr(p, jahr) %}
+          <td title="{{ bwq[1] }}">{% if bwq[0] %}<span class="bw-kurz" style="--bw:{{ bwq[0].farbe }}">{{ bwq[0].kurz }}</span> {{ bwq[0].name }}{% else %}<span class="muted">–</span>{% endif %}</td>
+          <td>{% set st = status_im_jahr(p, jahr) %}<span class="pill {{ st[1] }}">{{ st[0] }}</span>
+            {% if not bewirtschaftet(p, jahr) %}{% set nb = nicht_bewirtschaftet(p, jahr) %}<span class="pill muted" title="zählt {{ jahr }} nicht zur Betriebsfläche">{{ nb.grund if nb else 'nicht bewirtschaftet' }}</span>{% endif %}</td>
+          {% set start = kt.saat %}
+          <td data-sort="{{ start.isoformat() if start else '' }}">{{ start|datum_de if start else '–' }}{% if not p.ist_aktuell %}<br><small class="muted">gültig {{ parzelle_zeitraum(p) }}</small>{% endif %}</td>
+          <td class="actions">
+            <a href="{{ url_for('parzelle_bearbeiten', pid=p.id) }}" class="btn small ghost">Bearbeiten</a>
+            {% if p.ist_aktuell %}<a href="{{ url_for('parzelle_teilen_route', pid=p.id) }}" class="btn small ghost">Teilen</a>{% endif %}
+            {% if current_user.is_admin and ansicht == 'aktuell' and reaktivierbar(p) and (not p.gueltig_am(stand) or not p.aktiv) %}
+            <form method="post" action="{{ url_for('parzelle_reaktivieren_route', pid=p.id) }}" class="inline-form" style="display:inline-flex;gap:4px;align-items:center">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="zurueck" value="{{ request.full_path }}">
+              {% if not p.ist_aktuell %}<input type="date" name="datum" value="{{ jahr }}-01-01" style="width:auto" title="wieder gültig ab" required>{% endif %}
+              <button type="submit" class="btn small">Reaktivieren</button>
+            </form>{% endif %}
+          </td>
+        </tr>
+        {% endmacro %}
+        {% for z in zeilen %}
+        {% if z.schlaege is none %}
+        {{ zeile(z.p) }}
+        {% else %}
+        {% set e = z.p %}
+        {% set ha = z.schlaege|sum(attribute='flaeche_ha') %}
+        {% set kulturen = [] %}{% set starts = [] %}
+        {% for s in z.schlaege %}{% set kt = kultur_text(s, jahr) %}{% if kt.haupt %}{% set _ = kulturen.append(kt.haupt) %}{% endif %}{% set _ = starts.append(kt.saat) %}{% endfor %}
+        {% set kulturen = kulturen|unique|list %}{% set starts = starts|unique|list %}
+        <tr class="gruppe">
+          <td>{% if current_user.is_admin %}<input type="checkbox" name="ids" value="{{ e.id }}" form="bw-form" class="bw-wahl" title="Parzelle (Schläge ohne eigenen Eintrag erben)">{% endif %}</td>
+          <td><a href="{{ url_for('parzelle_detail', pid=e.id) }}">{{ e.nummer or '–' }}</a></td>
+          <td><a href="{{ url_for('parzelle_detail', pid=e.id) }}"><strong>{{ e.name }}</strong></a>
+            {# Schläge nur für den Filter (unsichtbar): Suche nach „04-01“ findet die Parzelle #}
+            <span hidden>{% for s in z.schlaege %} {{ s.nummer }} {{ s.name }}{% endfor %}</span></td>
+          <td>{{ e.nutzungsart or '–' }}</td>
+          <td class="num" data-sort="{{ ha }}"><strong>{{ ha|ha4 }} ha</strong></td>
+          <td>{{ kulturen[0] if kulturen|length == 1 else ('verschieden' if kulturen else '–') }}</td>
+          {% set bws = [] %}{% for s in z.schlaege %}{% set b = bewirtschafter_im_jahr(s, jahr)[0] %}{% if b and b not in bws %}{% set _ = bws.append(b) %}{% endif %}{% endfor %}
+          <td>{% for b in bws %}<span class="bw-kurz" style="--bw:{{ b.farbe }}" title="{{ b.name }}">{{ b.kurz }}</span> {% else %}<span class="muted">–</span>{% endfor %}</td>
+          <td><span class="pill muted">{{ z.schlaege|length }} Schläge</span></td>
+          <td data-sort="{{ starts[0].isoformat() if starts|length == 1 and starts[0] else '' }}">{{ starts[0]|datum_de if starts|length == 1 and starts[0] else '' }}</td>
+          <td class="actions"><a href="{{ url_for('parzelle_detail', pid=e.id) }}#einteilung" class="btn small ghost">Schläge …</a></td>
+        </tr>
+        {% endif %}
+        {% else %}
+        <tr class="empty-row"><td colspan="10">Keine Parzellen {{ 'per ' ~ (stand|datum_de) if ansicht == 'aktuell' }}.</td></tr>
+        {% endfor %}
+      </tbody>
+      {% if nach_nutzung %}
+      <tfoot>
+        {% for n, ha in nach_nutzung %}
+        <tr class="muted"><td></td><td></td><td colspan="2">Summe {{ n }}</td><td class="num">{{ '%.2f'|format(ha) }} ha</td><td colspan="5"></td></tr>
+        {% endfor %}
+        <tr><td></td><td></td><td colspan="2"><strong>Total{{ ' aktuelle' if ansicht == 'alle' }}</strong></td><td class="num"><strong>{{ '%.2f'|format(summen.flaeche) }} ha</strong></td><td colspan="5"></td></tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</div>
+<script>
+  (function () {
+    var f = document.getElementById("parz-filter"), rows = document.querySelectorAll("#parz-tabelle tbody tr:not(.empty-row)");
+    var alle = document.getElementById("bw-alle"), n = document.getElementById("bw-anzahl");
+    function zaehlen() { if (n) n.textContent = document.querySelectorAll(".bw-wahl:checked").length; }
+    document.querySelectorAll(".bw-wahl").forEach(function (c) { c.addEventListener("change", zaehlen); });
+    if (alle) alle.addEventListener("change", function () {
+      document.querySelectorAll(".bw-wahl").forEach(function (c) { if (!c.closest("tr").hidden) c.checked = alle.checked; }); zaehlen();
+    });
+    f.addEventListener("input", function () {
+      var q = f.value.toLowerCase();
+      rows.forEach(function (r) { r.hidden = q && r.textContent.toLowerCase().indexOf(q) === -1; });
+    });
+  })();
+  {% if karte.features %}
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!window.L || !window.PK) return;
+    var map = PK.karte("karte");
+    var farben = ["#ffd400", "#2fbf4a", "#ff8c00", "#00b4d8", "#e040fb", "#ff4d4d", "#8bc34a", "#4dd0e1", "#ffab40", "#b388ff"];
+    function farbe(name) {
+      if (!name) return "#cfcfcf";
+      var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 9973;
+      return farben[h % farben.length];
+    }
+    PK.zeigeParzellen(map, {{ karte|tojson }}, {
+      style: function (f) { return { color: farbe(f.properties.kultur), weight: 2, fillOpacity: 0.25 }; }
+    });
+  });
+  {% endif %}
+</script>
+{% endblock %}

@@ -1,0 +1,8 @@
+instance/
+_backup_*/
+.git/
+.venv/
+venv/
+__pycache__/
+.env*
+*.zip

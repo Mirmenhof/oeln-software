@@ -1,0 +1,240 @@
+{# Gemeinsames Formular für Pflanzenschutz-Behandlung und Düngung.
+   Erwartet: mittel_feld, mittel_label, mittel (Liste), pro_ha_feld, einheit_fn, zurueck_url #}
+<form method="post" class="stack-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="fld-row">
+    <div class="fld">
+      <label for="datum">Datum</label>
+      <input type="date" id="datum" name="datum" required value="{{ werte.datum or '' }}">
+    </div>
+    <div class="fld">
+      <label for="{{ mittel_feld }}">{{ mittel_label }}</label>
+      <select id="{{ mittel_feld }}" name="{{ mittel_feld }}" required>
+        <option value="">– bitte wählen –</option>
+        {% for m in mittel %}
+        <option value="{{ m.id }}" data-einheit="{{ einheit_fn(m) }}" data-hinweis="{{ hinweis_fn(m) }}"{% if mit_bedarf %}{{ daten_fn(m) }}{% endif %}
+          {{ 'selected' if werte[mittel_feld]|string == m.id|string }}>{{ m.name }}</option>
+        {% endfor %}
+      </select>
+      <span class="hint small warn" id="mittel-hinweis"></span>
+    </div>
+  </div>
+  <div class="fld">
+    <label for="parzelle_id">Parzelle (optional)</label>
+    <select id="parzelle_id" name="parzelle_id">
+      <option value="">– keine –</option>
+      {% for p in parzellen %}<option value="{{ p.id }}" data-ha="{{ p.flaeche_ha }}"
+        data-von="{{ p.gueltig_von.isoformat() if p.gueltig_von else '' }}" data-bis="{{ p.gueltig_bis.isoformat() if p.gueltig_bis else '' }}"
+        {{ 'selected' if werte.parzelle_id|string == p.id|string }}>{{ p.anzeige }} ({{ p.flaeche_ha }} ha){% if not p.ist_aktuell %} · {{ 'historisch' if ist_aufgegeben(p) else 'gültig' }} {{ parzelle_zeitraum(p) }}{% endif %}</option>{% endfor %}
+    </select>
+    <span class="hint small" id="parzelle-hinweis">{% if not parzellen %}Noch keine Parzellen erfasst — Fläche unten direkt eingeben.{% else %}Es werden nur Parzellen angezeigt, die am gewählten Datum gültig sind.{% endif %}</span>
+  </div>
+  {% if mit_bedarf %}
+  <div id="bedarf-box" class="card" style="display:none; padding:8px 12px; margin:4px 0 10px; background:var(--bg-soft, #f6f3ea)">
+    <div class="small"><strong id="bedarf-titel">Düngebedarf</strong> <span class="muted" id="bedarf-info"></span></div>
+    <div class="table-scroll"><table class="eintraege" style="width:auto; margin-top:4px">
+      <thead><tr><th>kg/ha</th><th class="num">N</th><th class="num">P₂O₅</th><th class="num">K₂O</th><th class="num">Mg</th></tr></thead>
+      <tbody id="bedarf-zeilen"></tbody>
+    </table></div>
+    <p class="hint small" id="bedarf-hinweis"></p>
+  </div>
+  {% endif %}
+  <div class="fld-row">
+    <div class="fld">
+      <label for="kultur_id">Kultur (optional)</label>
+      <select id="kultur_id" name="kultur_id">
+        <option value="">– keine –</option>
+        {% for k in kulturen %}<option value="{{ k.id }}" {{ 'selected' if werte.kultur_id|string == k.id|string }}>{{ k.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="fld">
+      <label for="sorte_id">Sorte (optional)</label>
+      <select id="sorte_id" name="sorte_id">
+        <option value="">– keine –</option>
+        {% for k in kulturen %}{% for so in k.sorten %}{% if so.aktiv or werte.sorte_id|string == so.id|string %}<option value="{{ so.id }}" data-kultur="{{ k.id }}" {{ 'selected' if werte.sorte_id|string == so.id|string }}>{{ so.name }}</option>{% endif %}{% endfor %}{% endfor %}
+      </select>
+    </div>
+  </div>
+  <div class="fld-row three">
+    <div class="fld">
+      <label for="flaeche_ha">Fläche (ha)</label>
+      <input type="text" inputmode="decimal" id="flaeche_ha" name="flaeche_ha" placeholder="z. B. 2.5" value="{{ werte.flaeche_ha if werte.flaeche_ha is not none else '' }}">
+    </div>
+    <div class="fld">
+      <label for="{{ pro_ha_feld }}">Menge pro ha <span class="einheit-anzeige"></span></label>
+      <input type="text" inputmode="decimal" id="{{ pro_ha_feld }}" name="{{ pro_ha_feld }}" placeholder="z. B. 1.2" value="{{ werte[pro_ha_feld] if werte[pro_ha_feld] is not none else '' }}">
+    </div>
+    <div class="fld">
+      <label for="menge">Gesamtmenge <span class="einheit-anzeige"></span></label>
+      <input type="text" inputmode="decimal" id="menge" name="menge" placeholder="leer = pro ha × Fläche" value="{{ werte.menge if werte.menge is not none else '' }}">
+    </div>
+  </div>
+  <p class="hint small">Die Gesamtmenge wird als Verbrauch im Lager gebucht (in der Lagereinheit des Mittels).
+    Leer lassen, um sie aus „Menge pro ha × Fläche“ zu berechnen. <span id="berechnet"></span></p>
+  {% if personen is defined %}
+  <div class="fld">
+    <label for="mitarbeiter_id">Ausgeführt von</label>
+    <select id="mitarbeiter_id" name="mitarbeiter_id">
+      {% if not werte.mitarbeiter_id %}<option value="">– nicht eingetragen –</option>{% endif %}
+      {% for m in personen %}{% if m.aktiv or werte.mitarbeiter_id|string == m.id|string %}<option value="{{ m.id }}" {{ 'selected' if werte.mitarbeiter_id|string == m.id|string }}>{{ m.voller_name }}</option>{% endif %}{% endfor %}
+    </select>
+    <span class="hint small">Abgebucht wird vom Lager dieser Person.</span>
+  </div>
+  {% endif %}
+  <div class="fld">
+    <label for="bemerkung">Bemerkung</label>
+    <textarea id="bemerkung" name="bemerkung" rows="2">{{ werte.bemerkung or '' }}</textarea>
+  </div>
+  <div class="form-actions">
+    <button type="submit" class="btn primary">Speichern</button>
+    <a href="{{ zurueck_url }}" class="btn ghost">Abbrechen</a>
+  </div>
+</form>
+<script>
+  (function () {
+    var m = document.getElementById("{{ mittel_feld }}"), p = document.getElementById("parzelle_id"),
+        f = document.getElementById("flaeche_ha"), h = document.getElementById("{{ pro_ha_feld }}"),
+        g = document.getElementById("menge"), out = document.getElementById("berechnet"),
+        hin = document.getElementById("mittel-hinweis");
+    function zahl(x) { return parseFloat(String(x).replace(",", ".").replace("'", "")); }
+    function upd() {
+      var o = m.options[m.selectedIndex], e = o && o.dataset.einheit ? o.dataset.einheit : "";
+      document.querySelectorAll(".einheit-anzeige").forEach(function (s) { s.textContent = e ? "(" + e + (s.parentNode.htmlFor === "menge" ? "" : "/ha") + ")" : ""; });
+      hin.textContent = o && o.dataset.hinweis ? o.dataset.hinweis : "";
+      var fl = zahl(f.value), ph = zahl(h.value);
+      out.textContent = (!g.value && fl > 0 && ph > 0) ? "→ berechnet: " + (Math.round(fl * ph * 1000) / 1000) + " " + e : "";
+    }
+    // Parzellen nach Datum filtern (nur am Datum gültige Versionen wählbar)
+    var d = document.getElementById("datum"), ph = document.getElementById("parzelle-hinweis");
+    function parzellenFiltern() {
+      var tag = d.value, weg = false;
+      Array.prototype.forEach.call(p.options, function (o) {
+        if (!o.value) return;
+        var ok = !tag || ((!o.dataset.von || o.dataset.von <= tag) && (!o.dataset.bis || o.dataset.bis >= tag));
+        o.hidden = !ok; o.disabled = !ok;
+        if (!ok && o.selected) { weg = true; }
+      });
+      if (weg) { p.value = ""; ph.textContent = "Die gewählte Parzelle ist an diesem Datum nicht gültig (geteilt/zusammengelegt) — bitte neu wählen."; ph.classList.add("warn"); }
+      else if (ph.classList.contains("warn")) { ph.textContent = "Es werden nur Parzellen angezeigt, die am gewählten Datum gültig sind."; ph.classList.remove("warn"); }
+    }
+    d.addEventListener("change", parzellenFiltern); d.addEventListener("input", parzellenFiltern); parzellenFiltern();
+    // Sorten nach Kultur filtern
+    var ku = document.getElementById("kultur_id"), so = document.getElementById("sorte_id");
+    function sortenFiltern() {
+      var k = ku.value, n = 0;
+      Array.prototype.forEach.call(so.options, function (o) {
+        if (!o.value) return;
+        var ok = !!k && o.dataset.kultur === k;
+        o.hidden = !ok; o.disabled = !ok; if (ok) n++;
+        if (!ok && o.selected) so.value = "";
+      });
+      so.disabled = !k || n === 0;
+      so.options[0].textContent = !k ? "– zuerst Kultur wählen –" : (n ? "– keine –" : "– keine Sorten erfasst –");
+    }
+    ku.addEventListener("change", sortenFiltern); sortenFiltern();
+
+  // Vorbelegung Kultur/Sorte aus der Kultur der Parzelle(n) am Datum (Wunsch 13.12.2026).
+  // Nur leere oder automatisch gesetzte Felder werden gefüllt – eine eigene Wahl bleibt.
+  (function () {
+    var ku = document.getElementById("kultur_id"), so = document.getElementById("sorte_id");
+    if (!ku || !so) return;
+    var auto = {ku: false, so: false}, nr = 0;
+    ku.addEventListener("change", function (e) { if (e.isTrusted) auto.ku = false; });
+    so.addEventListener("change", function (e) { if (e.isTrusted) auto.so = false; });
+    window.kulturVorschlagLaden = function (ids, tag) {
+      if (!ids.length || !tag) return;
+      var n = ++nr, q = ids.map(function (i) { return "parzelle=" + encodeURIComponent(i); }).join("&");
+      fetch("{{ url_for('api_kultur_vorschlag') }}?" + q + "&datum=" + encodeURIComponent(tag), {credentials: "same-origin"})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (n !== nr || !j.kultur_id) return;
+          if (!ku.value || auto.ku) {
+            if (ku.value !== String(j.kultur_id)) { ku.value = String(j.kultur_id); ku.dispatchEvent(new Event("change")); }
+            auto.ku = true;
+          }
+          if (ku.value === String(j.kultur_id) && j.sorte_id && (!so.value || auto.so)) {
+            so.value = String(j.sorte_id); so.dispatchEvent(new Event("change")); auto.so = true;
+          }
+        }).catch(function () {});
+    };
+  })();
+    // Kultur am gewählten Datum hinter jeder Parzelle in der Auswahl
+    var kulturNr = 0;
+    function kulturenZeigen() {
+      if (!d.value) return;
+      var n = ++kulturNr;
+      fetch("{{ url_for('api_kulturen_am') }}?datum=" + encodeURIComponent(d.value), {credentials: "same-origin"})
+        .then(function (r) { return r.json(); })
+        .then(function (k) {
+          if (n !== kulturNr) return;
+          Array.prototype.forEach.call(p.options, function (o) {
+            if (!o.value) return;
+            if (o.dataset.basis === undefined) o.dataset.basis = o.textContent;
+            o.textContent = o.dataset.basis + (k[o.value] ? " · " + k[o.value] : "");
+          });
+        }).catch(function () {});
+    }
+    d.addEventListener("change", kulturenZeigen); kulturenZeigen();
+    function vorschlag() { window.kulturVorschlagLaden(p.value ? [p.value] : [], d.value); }
+    p.addEventListener("change", vorschlag); d.addEventListener("change", vorschlag); vorschlag();
+    p.addEventListener("change", function () { var o = p.options[p.selectedIndex]; if (o && o.dataset.ha && !f.value) f.value = o.dataset.ha; upd(); });
+    [m, f, h, g].forEach(function (el) { el.addEventListener("input", upd); el.addEventListener("change", upd); });
+    upd();
+    {% if mit_bedarf %}
+    // Düngebedarf der Kultur: Soll, bisher gestreut (ohne diesen Eintrag), mit dieser Düngung, offen
+    var box = document.getElementById("bedarf-box"), daten = null, laufend = 0;
+    function zelle(v, warn) { return '<td class="num">' + (v === null || v === undefined || isNaN(v) ? "–" : (warn && v < 0 ? '<strong class="warn">' + Math.round(v) + "</strong>" : Math.round(v))) + "</td>"; }
+    function dieseDuengung() {
+      // kg/ha dieser Düngung aus Menge und Gehalt (wie jahr._naehrstoff_kg), bezogen auf die Parzellenfläche
+      var o = m.options[m.selectedIndex]; if (!o || !o.dataset.gehalt || !daten || !daten.flaeche_ha) return null;
+      var gh = JSON.parse(o.dataset.gehalt), fl = zahl(f.value), menge = zahl(g.value);
+      if (!(menge > 0)) { var proHa = zahl(h.value); menge = (fl > 0 && proHa > 0) ? fl * proHa : NaN; }
+      if (!(menge > 0)) return null;
+      var ein = gh.ein.toLowerCase(), le = gh.le.toLowerCase().replace("³", "3"), basis = null;
+      if (ein === "%") basis = {kg: menge, t: menge * 1000, dt: menge * 100}[le] / 100;
+      else if (ein === "kg/t") basis = {t: menge, kg: menge / 1000, dt: menge / 10, m3: menge}[le];
+      else if (ein === "kg/m3" || ein === "kg/m³") basis = {m3: menge, l: menge / 1000}[le];
+      if (basis === undefined || basis === null || isNaN(basis)) return null;
+      var aus = {}; ["n", "p2o5", "k2o", "mg"].forEach(function (k) { aus[k] = basis * (gh[k] || 0) / daten.flaeche_ha; });
+      return aus;
+    }
+    function bedarfZeigen() {
+      if (!daten || daten.fehler) { box.style.display = "none"; return; }
+      box.style.display = "";
+      document.getElementById("bedarf-titel").textContent = "Düngebedarf " + (daten.kultur || "") + " " + daten.jahr + " (Einträge " + daten.von.split("-").reverse().join(".") + " – " + daten.bis.split("-").reverse().join(".") + ")";
+      document.getElementById("bedarf-info").textContent = !daten.kultur ? "" :
+        (daten.bodenprobe ? "Soll mit Bodenprobe vom " + daten.bodenprobe.split("-").reverse().join(".") + " korrigiert" : "keine Bodenprobe – Soll = Norm");
+      var tb = document.getElementById("bedarf-zeilen"), hin = document.getElementById("bedarf-hinweis");
+      if (!daten.hat_norm) {
+        tb.innerHTML = ""; hin.textContent = daten.kultur ? "Für „" + daten.kultur + "“ ist keine Düngungsnorm hinterlegt (Kulturen → Bearbeiten)." : "Keine Hauptkultur in diesem Jahr – Soll nicht berechenbar.";
+        return;
+      }
+      var z = daten.zeilen, diese = dieseDuengung(), zeile = function (titel, fn, warn) {
+        return "<tr><td>" + titel + "</td>" + z.map(function (x) { return zelle(fn(x), warn); }).join("") + "</tr>"; };
+      var html = zeile("Soll", function (x) { return x.soll; }) +
+                 zeile("bisher gestreut (" + daten.anzahl + ")", function (x) { return x.gestreut; });
+      if (diese) {
+        html += zeile("diese Düngung", function (x) { return diese[x.key]; }) +
+                zeile("<strong>offen danach</strong>", function (x) { return x.soll === null ? null : x.soll - (x.gestreut || 0) - diese[x.key]; }, true);
+      } else {
+        html += zeile("<strong>offen</strong>", function (x) { return x.offen; }, true);
+      }
+      tb.innerHTML = html;
+      hin.textContent = (daten.unbekannt ? daten.unbekannt + " Düngung(en) ohne berechenbaren Gehalt fehlen in „bisher gestreut“. " : "") +
+        (diese || !m.value ? "" : "Für „diese Düngung“ fehlt Menge oder berechenbarer Gehalt.");
+    }
+    function bedarfLaden() {
+      if (!p.value || !d.value) { daten = null; bedarfZeigen(); return; }
+      var nr = ++laufend;
+      fetch("{{ url_for('api_duengebedarf') }}?parzelle=" + encodeURIComponent(p.value) + "&datum=" + encodeURIComponent(d.value) + "&ausser={{ ausser_id }}",
+            {credentials: "same-origin"})
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (nr === laufend) { daten = j; bedarfZeigen(); } })
+        .catch(function () { if (nr === laufend) { daten = null; bedarfZeigen(); } });
+    }
+    p.addEventListener("change", bedarfLaden); d.addEventListener("change", bedarfLaden);
+    [m, f, h, g].forEach(function (el) { el.addEventListener("input", bedarfZeigen); el.addEventListener("change", bedarfZeigen); });
+    bedarfLaden();
+    {% endif %}
+  })();
+</script>

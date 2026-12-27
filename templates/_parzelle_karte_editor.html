@@ -1,0 +1,60 @@
+{# Karte zum Zeichnen der Schlaggrenze. Erwartet: werte (geometrie), nachbarn (FeatureCollection) #}
+<div class="karten-suche">
+  <input type="search" id="kartensuche" placeholder="Ort, Adresse oder Parzellennummer suchen (swisstopo) …" autocomplete="off">
+  <ul id="kartensuche-liste" hidden></ul>
+</div>
+<div id="karte" class="karte"></div>
+<input type="hidden" id="geometrie" name="geometrie" value="{{ werte.geometrie or '' }}">
+{% set umriss_fest = parzelle is defined and parzelle and parzelle.umriss_manuell and parzelle.geometrie %}
+<input type="hidden" id="umriss_aendern" name="umriss_aendern" value="{{ '0' if umriss_fest else '1' }}">
+<div class="karten-werkzeuge">
+  <span>Schlaggrenze: <strong id="geo-anzeige">–</strong></span>
+  {% if umriss_fest %}<span class="pill" id="umriss-fest-pill" title="Der Umriss ist festgelegt und ändert sich nicht automatisch">Umriss fest</span>
+  <button type="button" class="btn small" id="umriss-bearbeiten">Umriss bearbeiten</button>{% endif %}
+  <button type="button" class="btn small danger-outline" id="grenze-entfernen" {% if umriss_fest %}hidden{% endif %}>Schlaggrenze entfernen</button>
+</div>
+<p class="hint small">Polygon-Werkzeug links auf der Karte: Eckpunkte anklicken, mit Klick auf den ersten Punkt abschliessen.
+  Bearbeiten-Werkzeug verschiebt Eckpunkte, Schere schneidet Löcher/Teile aus. Ebenen (oben rechts): Luftbild, Landeskarte, Grundstücksgrenzen.
+  Gelb = übrige aktuelle Parzellen.</p>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!window.L || !window.PK) return;
+    var map = PK.karte("karte");
+    var nachbarn = {{ nachbarn|tojson }};
+    var nachbarLayer = PK.zeigeParzellen(map, nachbarn, { link: false, fit: !document.getElementById("geometrie").value });
+    var geoInput = document.getElementById("geo_flaeche_ha"), flInput = document.getElementById("flaeche_ha"),
+        anzeige = document.getElementById("geo-anzeige"), hinweis = document.getElementById("geo-hinweis"),
+        uebern = document.getElementById("flaeche-uebernehmen"), nameInput = document.getElementById("name");
+    var ed = PK.editor(map, [{
+      input: document.getElementById("geometrie"),
+      label: function () { return nameInput.value || "Neue Parzelle"; },
+      onChange: function (ha, wert) {
+        if (wert) {
+          geoInput.value = PK.fmtHa(ha, 4); geoInput.readOnly = true;
+          anzeige.textContent = PK.fmtHa(ha, 4) + " ha";
+          hinweis.textContent = "Aus der Schlaggrenze berechnet (LV95).";
+          uebern.hidden = false;
+          if (!flInput.value) flInput.value = PK.fmtHa(ha, 4);
+        } else {
+          geoInput.readOnly = false; anzeige.textContent = "keine";
+          hinweis.textContent = "Wird aus der Schlaggrenze berechnet, sobald eine gezeichnet ist — sonst von Hand.";
+          uebern.hidden = true;
+        }
+      }
+    }], null, { gesperrt: {{ 'true' if umriss_fest else 'false' }} });
+    var bearb = document.getElementById("umriss-bearbeiten");
+    if (bearb) bearb.addEventListener("click", function () {
+      if (!confirm("Der Umriss dieser Parzelle ist festgelegt. Wirklich von Hand ändern?")) return;
+      document.getElementById("umriss_aendern").value = "1";
+      ed.entsperren(); bearb.hidden = true;
+      document.getElementById("grenze-entfernen").hidden = false;
+      var pill = document.getElementById("umriss-fest-pill"); if (pill) pill.textContent = "Umriss wird bearbeitet";
+    });
+    uebern.addEventListener("click", function () { flInput.value = geoInput.value; });
+    nameInput.addEventListener("input", ed.aktualisiere);
+    document.getElementById("grenze-entfernen").addEventListener("click", function () {
+      if (!document.getElementById("geometrie").value || confirm("Schlaggrenze wirklich entfernen?")) { ed.leeren(0); geoInput.value = ""; }
+    });
+    PK.suche(map, document.getElementById("kartensuche"), document.getElementById("kartensuche-liste"));
+  });
+</script>

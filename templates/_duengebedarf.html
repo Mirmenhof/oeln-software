@@ -1,0 +1,18 @@
+{# Düngebilanz Soll / gestreut / offen. Erwartet: b = duengebedarf(p, jahr) #}
+{% if b.kultur and b.hat_norm %}
+<table class="eintraege duengebilanz" style="width:auto">
+  <thead><tr><th>{{ b.kultur }} {{ b.jahr }}, kg/ha</th>{% for z in b.zeilen %}<th class="num">{{ z.label }}</th>{% endfor %}</tr></thead>
+  <tbody>
+    <tr><td>Norm{% if b.quelle %} <span class="muted small" title="{{ b.quelle }}">ⓘ</span>{% endif %}</td>{% for z in b.zeilen %}<td class="num">{{ '%.0f'|format(z.norm) if z.norm is not none else '–' }}</td>{% endfor %}</tr>
+    <tr><td>Soll{% if b.bodenprobe %} <span class="muted small">(Bodenprobe {{ b.bodenprobe.split("-")|reverse|join(".") }})</span>{% else %} <span class="muted small">(keine Bodenprobe – Norm)</span>{% endif %}</td>
+      {% for z in b.zeilen %}<td class="num"><strong>{{ '%.0f'|format(z.soll) if z.soll is not none else '–' }}</strong>{% if z.faktor is not none %}<br><small class="muted">×{{ '%g'|format(z.faktor) }}</small>{% endif %}</td>{% endfor %}</tr>
+    <tr><td>Gestreut ({{ b.anzahl }} Düngung{{ 'en' if b.anzahl != 1 }})</td>{% for z in b.zeilen %}<td class="num">{{ '%.0f'|format(z.gestreut) if z.gestreut is not none else '–' }}</td>{% endfor %}</tr>
+    <tr><td><strong>Offen</strong> <span class="muted small">(negativ = über Soll)</span></td>{% for z in b.zeilen %}<td class="num"><strong class="{{ 'warn' if z.offen is not none and z.offen < 0 }}">{{ '%.0f'|format(z.offen) if z.offen is not none else '–' }}</strong></td>{% endfor %}</tr>
+  </tbody>
+</table>
+{% if b.unbekannt %}<p class="hint small warn">{{ b.unbekannt }} Düngung(en) ohne berechenbaren Nährstoffgehalt – in „Gestreut“ fehlen diese.</p>{% endif %}
+{% elif b.kultur %}
+<p class="hint small">Für „{{ b.kultur }}“ ist keine Düngungsnorm hinterlegt – unter <a href="{{ url_for('kultur_bearbeiten', kid=b.kultur_id) }}">Kultur bearbeiten</a> eintragen.</p>
+{% else %}
+<p class="hint small">Keine Hauptkultur {{ b.jahr }} – Soll nicht berechenbar.</p>
+{% endif %}

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Pflanzenschutzmittel{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Pflanzenschutzmittel</h1>
+  <a href="{{ url_for('psm_neu') }}" class="btn primary">Produkt anlegen</a>
+</div>
+
+<div class="card">
+  <p class="hint" style="margin-bottom: 14px;">
+    Bewilligungen am 24.12.2026 mit dem Pflanzenschutzmittelverzeichnis des BLV (Stand 10.12.2026) abgeglichen.
+    Einzelne Mittel lassen sich unter „Bearbeiten“ mit „Bewilligung prüfen“ neu auf
+    <a href="{{ psm_admin_url }}" target="_blank" rel="noopener">psm.admin.ch ↗</a> nachschauen.
+    Spalte „Bestand“ führt zum Lagerverlauf. Konzentrationen und Preis stehen unter „Bearbeiten“.
+    Alte Mittel bitte „Inaktiv setzen“: Sie bleiben in alten Behandlungen und Schlagblättern, erscheinen aber
+    nicht mehr in der Auswahl.
+  </p>
+  <style>
+    /* Alle Spalten samt Knöpfen ohne seitliches Scrollen (Wunsch 25.12.2026) */
+    .psm-tabelle th, .psm-tabelle td { padding-left: 7px; padding-right: 7px; }
+    .psm-tabelle td.num { white-space: nowrap; }
+    .psm-tabelle td.actions { flex-wrap: wrap; gap: 5px; min-width: 206px; }
+    .psm-tabelle .btn.small { padding: 5px 8px; }
+  </style>
+  <div class="table-scroll">
+    <table class="psm-tabelle">
+      <thead>
+        <tr>
+          <th>Bezeichnung</th><th>Zulassungsnr.</th><th>Kategorie</th>
+          <th>Ablaufdatum</th><th>Bewilligung</th><th class="num">Bestand</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in psm %}
+        <tr{% if not p.aktiv %} class="hist"{% endif %}>
+          <td>{{ p.name }}{% if not p.aktiv %} <span class="pill muted">inaktiv</span>{% endif %}
+            <div class="hint small">{% if p.sicherheitsdatenblatt == "keines" %}{% elif p.sicherheitsdatenblatt %}<a href="{{ p.sicherheitsdatenblatt }}" target="_blank" rel="noopener noreferrer" title="Sicherheitsdatenblatt{{ '' if sdb_ist_pdf(p.sicherheitsdatenblatt) else ' (Seite des Herstellers)' }}">Sicherheitsdatenblatt ↗</a>{% else %}Sicherheitsdatenblatt fehlt, <a href="{{ sdb_suche(p.name) }}" target="_blank" rel="noopener noreferrer">suchen ↗</a>{% endif %}</div></td>
+          <td class="muted">{{ p.zulassungsnummer or '–' }}</td>
+          <td><span class="pill muted">{{ p.kategorie }}</span></td>
+          <td class="{{ 'muted' if p.ablaufdatum_bewilligung is none }}">
+            {{ p.ablaufdatum_bewilligung.strftime('%d.%m.%Y') if p.ablaufdatum_bewilligung else '–' }}
+            {% if p.ablaufdatum_bewilligung and p.ablaufdatum_bewilligung < heute %}<span class="pill low">abgelaufen</span>{% endif %}
+          </td>
+          <td>
+            {% if p.bewilligung_status == 'gültig' %}<span class="pill ok">gültig</span>
+            {% elif p.bewilligung_status == 'abgelaufen' %}<span class="pill low">abgelaufen</span>
+            {% elif p.bewilligung_status == 'ohne Nummer' %}<span class="pill muted">Hilfsstoff ohne Nummer</span>
+            {% else %}<span class="pill muted">unbekannt</span>{% endif %}
+            {% if p.bewilligung_geprueft_am %}<div class="hint small">geprüft {{ p.bewilligung_geprueft_am.strftime('%d.%m.%Y') }}</div>{% endif %}
+          </td>
+          <td class="num"><a href="{{ url_for('lager_verlauf', gruppe='psm', artikel_id=p.id) }}">{{ bestaende.get(p.id, 0)|menge }} {{ p.lagereinheit or 'l' }}</a></td>
+          <td class="actions">
+            <a href="{{ url_for('psm_bearbeiten', pid=p.id) }}" class="btn small ghost">Bearbeiten</a>
+            <form method="post" action="{{ url_for('psm_aktiv', pid=p.id) }}" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn small ghost">{{ 'Inaktiv setzen' if p.aktiv else 'Aktivieren' }}</button>
+            </form>
+            {% if current_user.is_admin and not p.aktiv %}
+            <form method="post" action="{{ url_for('psm_loeschen', pid=p.id) }}" class="inline-form" data-confirm="Produkt „{{ p.name }}“ wirklich löschen?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn small danger-outline">Löschen</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="7">Noch keine Pflanzenschutzmittel angelegt.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Buchung bearbeiten' if modus == 'bearbeiten' else 'Lagerbuchung' }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ 'Buchung bearbeiten' if modus == 'bearbeiten' else ('Zugang buchen' if werte.art != 'Korrektur' else 'Korrektur buchen') }}</h1></div>
+<div class="card narrow">
+  <form method="post" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fld-row">
+      <div class="fld">
+        <label for="art">Art</label>
+        <select id="art" name="art">
+          <option value="Zugang" {{ 'selected' if werte.art != 'Korrektur' }}>Zugang (Einkauf/Lieferung)</option>
+          <option value="Korrektur" {{ 'selected' if werte.art == 'Korrektur' }}>Korrektur (+/−)</option>
+        </select>
+      </div>
+      <div class="fld">
+        <label for="datum">Datum</label>
+        <input type="date" id="datum" name="datum" required value="{{ werte.datum or '' }}">
+      </div>
+    </div>
+    {% if lager_liste is defined and lager_liste()|length > 1 %}<div class="fld">
+      <label for="lager">Lager von</label>
+      <select id="lager" name="lager" required>
+        {% for i, name in lager_liste() %}<option value="{{ i or 0 }}" {{ 'selected' if werte.lager|string == (i or 0)|string }}>{{ name }}</option>{% endfor %}
+      </select>
+    </div>{% endif %}
+    <div class="fld">
+      <label for="artikel">Mittel</label>
+      <select id="artikel" name="artikel" required>
+        <option value="">– bitte wählen –</option>
+        {% for g, a, e in artikel_liste %}
+        {% if loop.first or artikel_liste[loop.index0 - 1][0] != g %}{% if not loop.first %}</optgroup>{% endif %}<optgroup label="{{ LAGER_GRUPPEN[g] }}">{% endif %}
+        <option value="{{ g }}:{{ a.id }}" data-einheit="{{ e }}" {{ 'selected' if werte.artikel == g ~ ':' ~ a.id }}>{{ a.name }} ({{ e }})</option>
+        {% if loop.last %}</optgroup>{% endif %}
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fld-row">
+      <div class="fld">
+        <label for="menge">Menge <span id="einheit-anzeige"></span></label>
+        <input type="text" inputmode="decimal" id="menge" name="menge" required placeholder="z. B. 20 (Korrektur: −2)" value="{{ werte.menge or '' }}">
+      </div>
+      <div class="fld">
+        <label for="beleg">Lieferant / Beleg (optional)</label>
+        <input type="text" id="beleg" name="beleg" placeholder="z. B. Landi, Lieferschein 4711" value="{{ werte.beleg or '' }}">
+      </div>
+    </div>
+    <div class="fld">
+      <label for="bemerkung">Bemerkung</label>
+      <textarea id="bemerkung" name="bemerkung" rows="2">{{ werte.bemerkung or '' }}</textarea>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn primary">Speichern</button>
+      {% if modus != 'bearbeiten' %}<button type="submit" name="weiter" value="1" class="btn ghost">Speichern &amp; nächste Buchung</button>{% endif %}
+      <a href="{{ url_for('lager_uebersicht') }}" class="btn ghost">Abbrechen</a>
+    </div>
+  </form>
+</div>
+<script>
+  (function () {
+    var s = document.getElementById("artikel"), z = document.getElementById("einheit-anzeige");
+    function upd() { var o = s.options[s.selectedIndex]; z.textContent = o && o.dataset.einheit ? "(" + o.dataset.einheit + ")" : ""; }
+    s.addEventListener("change", upd); upd();
+  })();
+</script>
+{% endblock %}

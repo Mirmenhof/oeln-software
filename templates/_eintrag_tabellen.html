@@ -1,0 +1,106 @@
+{# Erwartet: t = eintrag_tabellen.tabellen_fuer_parzelle(...), p = aktuelle Parzelle (oder none) #}
+{% macro flaeche_link(q) %}{% if q %}{% if p and q.id == p.id %}{{ q.nummer or q.name }}{% else %}<a href="{{ url_for('parzelle_detail', pid=q.id) }}">{{ q.nummer or q.name }}</a>{% endif %}{% else %}–{% endif %}{% endmacro %}
+
+<h3 style="margin:14px 0 4px">Arbeiten <span class="muted small">(alle Arbeiten inkl. Düngung und Pflanzenschutz – {{ t.arbeiten|length }})</span></h3>
+{% if t.arbeiten %}
+<div class="table-scroll">
+  <table class="eintraege">
+    <thead><tr><th>Datum</th><th>Art</th><th>Fläche</th><th>Kultur / Sorte</th><th>Arbeit</th><th class="num">Menge</th><th>Maschine</th><th>Person</th><th></th></tr></thead>
+    <tbody>
+      {% for e in t.arbeiten %}
+      <tr>
+        <td>{{ e.datum|datum_de }}</td>
+        <td><span class="pill {{ VORGANG_ART_FARBE.get(e.art, 'muted') }}">{{ e.art }}</span></td>
+        <td>{% for q in e.parzellen %}{{ flaeche_link(q) }}{{ ', ' if not loop.last }}{% else %}–{% endfor %}</td>
+        <td>{{ e.kultur.name if e.kultur else '–' }}{{ (' · ' ~ e.sorte.name) if e.sorte }}{% if e.zwischen %} <span class="pill muted">Zwischenkultur</span>{% endif %}</td>
+        <td>{{ e.arbeit or '–' }}</td>
+        <td class="num">{{ e.menge or '–' }}</td>
+        <td>{{ e.maschine or '–' }}</td>
+        <td>{{ e.person or '–' }}</td>
+        <td class="actions"><a class="btn small ghost" href="{{ e.url }}">Öffnen</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}<p class="hint small">Keine Arbeiten.</p>{% endif %}
+
+<h3 style="margin:16px 0 4px">Düngungen <span class="muted small">({{ t.duengungen|length }})</span></h3>
+{% set bil = bilanz if bilanz and bilanz.hat_norm else none %}
+{% if t.duengungen or bil %}
+<div class="table-scroll">
+  <table class="eintraege" id="duengebilanz">
+    <thead><tr><th>Datum</th><th>Fläche</th><th>Kultur</th><th>Dünger</th><th class="num">Menge/ha</th><th class="num">Total</th>
+      <th class="num" title="kg/ha">N</th><th class="num" title="kg/ha">P₂O₅</th><th class="num" title="kg/ha">K₂O</th><th class="num" title="kg/ha">Mg</th><th>Maschine</th><th>Person</th><th></th></tr></thead>
+    <tbody>
+      {% for d in t.duengungen %}
+      <tr>
+        <td>{{ d.datum|datum_de }}</td>
+        <td>{{ flaeche_link(d.parzelle) }}</td>
+        <td>{{ d.kultur.name if d.kultur else '–' }}</td>
+        <td>{{ d.name }}{% if d.notiz %} <span class="muted small" title="{{ d.notiz }}">ⓘ</span>{% endif %}</td>
+        <td class="num">{{ (d.pro_ha|menge ~ ' ' ~ d.einheit ~ '/ha') if d.pro_ha is not none else '–' }}</td>
+        <td class="num">{{ d.menge|menge }} {{ d.einheit }}</td>
+        {% for f in ('nges', 'p2o5', 'k2o', 'mg') %}<td class="num">{{ '%.0f'|format(d.naehrstoffe[f]) if d.naehrstoffe[f] is not none else '?' }}</td>{% endfor %}
+        <td>{{ d.maschine or '–' }}</td>
+        <td>{{ d.person or '–' }}</td>
+        <td class="actions"><a class="btn small ghost" href="{{ d.url }}">Öffnen</a></td>
+      </tr>
+      {% else %}
+      <tr class="empty-row"><td colspan="13">Keine Düngungen.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if bilanz %}
+    {# Summe und Bedarf direkt unter den Nährstoff-Spalten (Wunsch 13.12.2026); kg/ha der Parzelle #}
+    <tfoot class="duenge-summe">
+      <tr><td colspan="6"><strong>Total gestreut</strong> <span class="muted small">kg/ha Parzelle ({{ bilanz.flaeche_ha|ha4 }} ha)</span></td>
+        {% for z in bilanz.zeilen %}<td class="num"><strong>{{ '%.0f'|format(z.gestreut) if z.gestreut is not none else '–' }}</strong></td>{% endfor %}<td colspan="3"></td></tr>
+      {% if bil %}
+      <tr class="muted"><td colspan="6">Norm {{ bil.kultur }}{% if bil.quelle %} <span class="small" title="{{ bil.quelle }}">ⓘ</span>{% endif %}</td>
+        {% for z in bil.zeilen %}<td class="num">{{ '%.0f'|format(z.norm) if z.norm is not none else '–' }}</td>{% endfor %}<td colspan="3"></td></tr>
+      <tr><td colspan="6"><strong>Bedarf {{ bil.kultur }} pro ha</strong> <span class="muted small">{% if bil.bodenprobe %}(korrigiert mit Bodenprobe {{ bil.bodenprobe.split('-')|reverse|join('.') }}){% else %}(keine Bodenprobe – Norm){% endif %}</span></td>
+        {% for z in bil.zeilen %}<td class="num"><strong>{{ '%.0f'|format(z.soll) if z.soll is not none else '–' }}</strong>{% if z.faktor is not none %} <small class="muted">×{{ '%g'|format(z.faktor) }}</small>{% endif %}</td>{% endfor %}<td colspan="3"></td></tr>
+      <tr><td colspan="6"><strong>Offen</strong> <span class="muted small">(negativ = über Bedarf)</span></td>
+        {% for z in bil.zeilen %}<td class="num"><strong class="{{ 'warn' if z.offen is not none and z.offen < 0 }}">{{ '%.0f'|format(z.offen) if z.offen is not none else '–' }}</strong></td>{% endfor %}<td colspan="3"></td></tr>
+      {% endif %}
+    </tfoot>
+    {% endif %}
+  </table>
+</div>
+{% else %}<p class="hint small">Keine Düngungen.</p>{% endif %}
+{% if bilanz %}
+{% if bilanz.unbekannt %}<p class="hint small warn">{{ bilanz.unbekannt }} Düngung(en) ohne berechenbaren Nährstoffgehalt – im Total fehlen diese.</p>{% endif %}
+{% if not bil %}<p class="hint small">{% if bilanz.kultur %}Für „{{ bilanz.kultur }}“ ist keine Düngungsnorm hinterlegt – unter <a href="{{ url_for('kultur_bearbeiten', kid=bilanz.kultur_id) }}">Kultur bearbeiten</a> eintragen.{% else %}Keine Hauptkultur {{ bilanz.jahr }} – Bedarf nicht berechenbar.{% endif %}</p>{% endif %}
+{% endif %}
+
+<h3 style="margin:16px 0 4px">Pflanzenschutz <span class="muted small">({{ t.behandlungen|length }} Behandlung{{ 'en' if t.behandlungen|length != 1 }}{% if t.anzahl_mittel != t.behandlungen|length %}, {{ t.anzahl_mittel }} Mittel – gleicher Tag und gleiche Fläche = eine Tankmischung{% endif %})</span></h3>
+{% if t.behandlungen %}
+<div class="table-scroll">
+  <table class="eintraege">
+    <thead><tr><th>Datum</th><th>Fläche</th><th>Kultur</th><th>Mittel</th><th>Zul.-Nr.</th><th class="num">Dosis/ha</th><th class="num">Total</th><th>Grund</th><th>Wartefrist</th><th>Maschine</th><th>Person</th></tr></thead>
+    <tbody>
+      {% for g in t.behandlungen %}
+      {% for m in g.mittel %}
+      <tr class="{{ 'tm-erste' if loop.first else 'tm-folge' }}">
+        {% if loop.first %}
+        <td rowspan="{{ g.mittel|length }}">{{ g.datum|datum_de }}{% if g.tankmischung %}<br><span class="pill muted" title="Tankmischung: {{ g.mittel|length }} Mittel in einer Behandlung">Tankmischung</span>{% endif %}</td>
+        <td rowspan="{{ g.mittel|length }}">{{ flaeche_link(g.parzelle) }}{% if g.flaeche %} <span class="muted small">{{ g.flaeche|menge }} ha</span>{% endif %}</td>
+        <td rowspan="{{ g.mittel|length }}">{{ g.kultur.name if g.kultur else '–' }}</td>
+        {% endif %}
+        <td><a href="{{ m.url }}" title="Mittel bearbeiten">{{ m.name }}</a></td>
+        <td class="muted small">{{ 'Dünger' if m.duenger else (m.zulassung or '–') }}</td>
+        <td class="num">{{ (m.dosis|menge ~ ' ' ~ m.einheit ~ '/ha') if m.dosis is not none else '–' }}</td>
+        <td class="num">{{ m.menge|menge }} {{ m.einheit }}</td>
+        <td>{{ m.grund or '–' }}</td>
+        <td>{{ m.wartefrist or '–' }}</td>
+        {% if loop.first %}
+        <td rowspan="{{ g.mittel|length }}">{{ g.maschine or '–' }}</td>
+        <td rowspan="{{ g.mittel|length }}">{{ g.person or '–' }}</td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}<p class="hint small">Keine Behandlungen.</p>{% endif %}

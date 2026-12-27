@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Bodenprobe{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'Bodenprobe bearbeiten' if modus == 'bearbeiten' else 'Bodenprobe erfassen' }}</h1>
+  <a href="{{ url_for('bodenprobe_detail', bid=probe.id) if probe else url_for('bodenproben_liste') }}" class="btn ghost">Abbrechen</a>
+</div>
+<form method="post" enctype="multipart/form-data" class="stack-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="parz-grid">
+    <div class="card" style="margin:0">
+      <h2 style="margin-bottom:10px">Probe</h2>
+      <div class="stack-form">
+        <div class="fld-row">
+          <div class="fld"><label for="datum">Datum der Probenahme *</label>
+            <input type="date" id="datum" name="datum" required value="{{ werte.datum or '' }}"></div>
+          <div class="fld"><label for="probennummer">Auftrags-/Probennummer</label>
+            <input type="text" id="probennummer" name="probennummer" value="{{ werte.probennummer or '' }}"></div>
+        </div>
+        <div class="fld"><label for="labor">Labor</label>
+          <input type="text" id="labor" name="labor" placeholder="z. B. Sol-Conseil, LBU, Labor Ins" value="{{ werte.labor or '' }}"></div>
+        <div class="fld">
+          <label>Parzelle(n) * <span class="hint small">— eine Probe kann mehrere ähnliche Parzellen abdecken (max. 5 ha)</span></label>
+          <input type="search" id="parz-filter" placeholder="Filtern …">
+          <div class="parzellen-auswahl">
+            {% for p in parzellen %}
+            <label class="inline-check" data-text="{{ (p.anzeige ~ ' ' ~ (p.nutzungsart or ''))|lower }}"
+                   data-von="{{ p.gueltig_von.isoformat() if p.gueltig_von else '' }}" data-bis="{{ p.gueltig_bis.isoformat() if p.gueltig_bis else '' }}"
+                   data-unterbrueche="{% for u in p.unterbrueche %}{{ u.von.isoformat() }}/{{ u.bis.isoformat() }}{{ ';' if not loop.last }}{% endfor %}">
+              <input type="checkbox" name="parzellen" value="{{ p.id }}" data-ha="{{ p.flaeche_ha }}" {{ 'checked' if p.id|string in werte.parzellen_ids }}>
+              {{ p.anzeige }} <span class="muted">({{ p.flaeche_ha|ha4 }} ha{{ ', ' ~ p.nutzungsart if p.nutzungsart }}{% if not p.ist_aktuell %}, {{ 'historisch' if ist_aufgegeben(p) else 'gültig' }} {{ parzelle_zeitraum(p) }}{% endif %})</span></label>
+            {% endfor %}
+          </div>
+          <span class="hint small" id="parz-summe">Es werden nur Parzellen angezeigt, die am Probedatum gültig sind.</span>
+        </div>
+        <div class="fld-row">
+          <div class="fld"><label for="tiefe_von_cm">Entnahmetiefe von (cm)</label>
+            <input type="text" inputmode="numeric" id="tiefe_von_cm" name="tiefe_von_cm" value="{{ werte.tiefe_von_cm if werte.tiefe_von_cm is not none else '' }}"></div>
+          <div class="fld"><label for="tiefe_bis_cm">bis (cm)</label>
+            <input type="text" inputmode="numeric" id="tiefe_bis_cm" name="tiefe_bis_cm" value="{{ werte.tiefe_bis_cm if werte.tiefe_bis_cm is not none else '' }}">
+            <span class="hint small">Acker/Kunstwiese/Gemüse 0–20 cm, Naturwiese/Weide 0–10 cm, Obst/Beeren 2–25 cm</span></div>
+        </div>
+        <div class="fld"><label for="bericht">Laborbericht (PDF, JPG oder PNG)</label>
+          <input type="file" id="bericht" name="bericht" accept=".pdf,.jpg,.jpeg,.png">
+          {% if probe and probe.bericht_datei %}<span class="hint small">Aktuell: <a href="{{ url_for('bodenprobe_bericht', bid=probe.id) }}" target="_blank">{{ probe.bericht_name }}</a>
+            · <label class="inline-check"><input type="checkbox" name="bericht_entfernen" value="1"> entfernen</label></span>{% endif %}</div>
+        <div class="fld"><label for="bemerkung">Bemerkung</label>
+          <textarea id="bemerkung" name="bemerkung" rows="3">{{ werte.bemerkung or '' }}</textarea></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin:0">
+      <h2 style="margin-bottom:10px">Resultate</h2>
+      <div class="stack-form">
+        <div class="fld-row">
+          <div class="fld"><label for="ph">pH (H₂O)</label>
+            <input type="text" inputmode="decimal" id="ph" name="ph" value="{{ werte.ph if werte.ph is not none else '' }}"></div>
+          <div class="fld"><label for="humus_prozent">Humus / org. Substanz (%)</label>
+            <input type="text" inputmode="decimal" id="humus_prozent" name="humus_prozent" value="{{ werte.humus_prozent if werte.humus_prozent is not none else '' }}"></div>
+        </div>
+        <div class="fld-row">
+          <div class="fld"><label for="ton_prozent">Tongehalt (%)</label>
+            <input type="text" inputmode="decimal" id="ton_prozent" name="ton_prozent" value="{{ werte.ton_prozent if werte.ton_prozent is not none else '' }}"></div>
+          <div class="fld"><label for="bodenart">Bodenart</label>
+            <select id="bodenart" name="bodenart"><option value="">–</option>
+              {% for a in bodenarten %}<option {{ 'selected' if werte.bodenart == a }}>{{ a }}</option>{% endfor %}</select></div>
+        </div>
+        <div class="fld"><label for="kalkbedarf">Kalkbedarf (laut Labor)</label>
+          <input type="text" id="kalkbedarf" name="kalkbedarf" placeholder="z. B. 20 dt CaO/ha oder keiner" value="{{ werte.kalkbedarf or '' }}"></div>
+
+        <div class="table-scroll">
+          <table class="naehrstoff-tabelle">
+            <thead><tr><th>Nährstoff</th><th>Wert</th><th>Einheit</th><th>Methode</th><th>Klasse</th><th>Korr.-Faktor</th></tr></thead>
+            <tbody>
+              {% for key, label, einheit in naehrstoffe if key not in zusatz %}{% include "_naehrstoff_zeile.html" %}{% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <details class="zusatz" {{ 'open' if (werte.ca_wert or werte.b_wert or werte.mn_wert or werte.cu_wert or werte.zn_wert or werte.fe_wert) }}>
+          <summary>Weitere Nährstoffe (Ca, B, Mn, Cu, Zn, Fe)</summary>
+          <div class="table-scroll">
+            <table class="naehrstoff-tabelle">
+              <tbody>{% for key, label, einheit in naehrstoffe if key in zusatz %}{% include "_naehrstoff_zeile.html" %}{% endfor %}</tbody>
+            </table>
+          </div>
+        </details>
+        <p class="hint small">Klassen: A arm · B mässig · C genügend · D Vorrat · E angereichert. Beim Wählen einer Klasse für P oder K wird der Korrekturfaktor
+          nach GRUD (Ackerbau) vorgeschlagen — bitte mit dem Laborbericht vergleichen, dort steht der massgebende Wert.</p>
+      </div>
+    </div>
+  </div>
+  <div class="form-actions"><button type="submit" class="btn primary">Speichern</button></div>
+</form>
+<script>
+(function () {
+  var vorschlag = {{ korrektur_vorschlag|tojson }};
+  ["p", "k"].forEach(function (n) {
+    var sel = document.getElementById(n + "_klasse"), korr = document.getElementById(n + "_korrektur");
+    if (!sel || !korr) return;
+    sel.addEventListener("change", function () {
+      if (sel.value in vorschlag && (korr.value === "" || korr.dataset.auto === "1")) { korr.value = vorschlag[sel.value]; korr.dataset.auto = "1"; }
+    });
+    korr.addEventListener("input", function () { korr.dataset.auto = "0"; });
+  });
+  var datum = document.getElementById("datum"), filter = document.getElementById("parz-filter"), summe = document.getElementById("parz-summe");
+  function gueltig(el, tag) {
+    if (!tag) return true;
+    if (el.dataset.von && tag < el.dataset.von) return false;
+    if (el.dataset.bis && tag > el.dataset.bis) return false;
+    return !(el.dataset.unterbrueche || "").split(";").some(function (u) { var t = u.split("/"); return t.length === 2 && tag >= t[0] && tag <= t[1]; });
+  }
+  function aktualisieren() {
+    var tag = datum.value, f = (filter.value || "").toLowerCase(), ha = 0, n = 0;
+    document.querySelectorAll(".parzellen-auswahl label").forEach(function (l) {
+      var cb = l.querySelector("input"), ok = gueltig(l, tag);
+      if (!ok && cb.checked) cb.checked = false;
+      l.style.display = ok && (!f || l.dataset.text.indexOf(f) >= 0 || cb.checked) ? "" : "none";
+      if (cb.checked) { ha += parseFloat(cb.dataset.ha || 0); n++; }
+    });
+    summe.textContent = n ? (n + " Parzelle(n), " + ha.toFixed(2) + " ha" + (ha > 5 ? " — Achtung: mehr als 5 ha pro Probe" : "")) : "Es werden nur Parzellen angezeigt, die am Probedatum gültig sind.";
+    summe.className = "hint small" + (ha > 5 ? " warn" : "");
+  }
+  datum.addEventListener("change", aktualisieren); filter.addEventListener("input", aktualisieren);
+  document.querySelectorAll(".parzellen-auswahl input").forEach(function (cb) { cb.addEventListener("change", aktualisieren); });
+  aktualisieren();
+})();
+</script>
+{% endblock %}

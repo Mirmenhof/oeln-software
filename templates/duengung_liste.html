@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Düngungen{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Düngungen</h1>
+  <a href="{{ url_for('duengung_neu') }}" class="btn primary">Düngung erfassen</a>
+</div>
+<p class="jahres-banner">{% if listen_jahr %}Nur <strong>{{ listen_jahr }}</strong> (Bewirtschaftungsjahr) · <a href="{{ url_for('duengung_liste', jahr='alle') }}">alle Jahre anzeigen</a>{% else %}Alle Jahre · <a href="{{ url_for('duengung_liste') }}">nur {{ bjahr() }}</a>{% endif %}</p>
+<div class="card">
+  <p class="hint" style="margin-bottom:14px;">Jede Düngung bucht (bei inventarisierten Düngern) automatisch einen Verbrauch im Lager. Ändern oder Löschen passt den Verbrauch automatisch an.
+    (Vereinfachte Erfassung — Grundlage für Düngerbilanz und Arbeitsvorgänge.)</p>
+  <div class="table-scroll">
+    <table class="sortable">
+      <thead><tr><th>Datum</th><th>Mittel</th><th>Parzelle</th><th>Kultur</th><th class="num">Fläche</th><th class="num">pro ha</th><th class="num">Menge</th><th>Erfasst von</th><th></th></tr></thead>
+      <tbody>
+        {% for b in duengungen %}{% set e = (b.duengemittel.lagereinheit if b.duengemittel else '') or 'kg' %}
+        <tr>
+          <td data-sort="{{ b.datum.isoformat() }}">{{ b.datum.strftime('%d.%m.%Y') }}</td>
+          <td>{{ b.duengemittel.name if b.duengemittel else '(gelöscht)' }}</td>
+          <td>{% if b.parzelle %}<a href="{{ url_for('parzelle_detail', pid=b.parzelle.id) }}">{{ b.parzelle.anzeige }}</a>{% if not b.parzelle.ist_aktuell %} <span class="pill hist">hist.</span>{% endif %}{% else %}–{% endif %}</td>
+          <td>{{ b.kultur.name if b.kultur else '–' }}{% if b.sorte %} <span class="muted">· {{ b.sorte.name }}</span>{% endif %}</td>
+          <td class="num">{{ (b.flaeche_ha|menge ~ ' ha') if b.flaeche_ha is not none else '–' }}</td>
+          <td class="num">{{ (b.menge_pro_ha|menge ~ ' ' ~ e ~ '/ha') if b.menge_pro_ha is not none else '–' }}</td>
+          <td class="num" data-sort="{{ b.menge }}">{{ b.menge|menge }} {{ e }}</td>
+          <td class="muted">{{ b.mitarbeiter.voller_name if b.mitarbeiter else '–' }}</td>
+          <td class="actions">
+            <a href="{{ url_for('duengung_bearbeiten', did=b.id) }}" class="btn small ghost">Bearbeiten</a>
+            <form method="post" action="{{ url_for('duengung_loeschen', did=b.id) }}" class="inline-form" data-confirm="Düngung wirklich löschen? Der Lagerverbrauch wird zurückgebucht.">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn small danger-outline">Löschen</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="9">Noch keine Düngungen erfasst.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ a.art }} {{ a.datum|datum_de }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ a.art }} vom {{ a.datum|datum_de }} <span class="pill {{ VORGANG_ART_FARBE.get(a.art, 'muted') }}">{{ a.art }}</span></h1>
+  <div class="form-actions">
+    <a href="{{ url_for('arbeitsvorgang_bearbeiten', aid=a.id) }}" class="btn primary">Bearbeiten</a>
+    <a href="{{ url_for('arbeitsvorgaenge_liste') }}" class="btn ghost">Zur Übersicht</a>
+  </div>
+</div>
+<div class="card">
+  <dl class="attr-grid">
+    <dt>Datum</dt><dd>{{ a.datum|datum_de }}</dd>
+    <dt>Art</dt><dd>{{ a.art }}</dd>
+    <dt>Arbeit</dt><dd>{{ a.arbeit or '–' }}</dd>
+    <dt>Parzelle(n)</dt><dd>{% for p in a.parzellen %}<a href="{{ url_for('parzelle_detail', pid=p.id) }}">{{ p.anzeige }}</a> <span class="muted">({{ p.flaeche_ha|ha4 }} ha)</span>{{ ', ' if not loop.last }}{% else %}–{% endfor %}</dd>
+    <dt>Fläche</dt><dd>{% if a.flaeche_effektiv is not none %}{{ a.flaeche_effektiv|ha4 }} ha{% if a.flaeche_ha is none %} <span class="muted">(Summe der Parzellen)</span>{% endif %}{% else %}–{% endif %}</dd>
+    {% if a.art in ('Aussaat', 'Ernte') %}
+    <dt>Kultur</dt><dd>{{ a.kultur.name if a.kultur else '–' }}{{ (' · ' ~ a.sorte.name) if a.sorte }}</dd>
+    <dt>{{ menge_label }}</dt><dd>{{ (a.menge|menge ~ ' ' ~ (a.einheit or '')) if a.menge is not none else '–' }}</dd>
+    {% endif %}
+    {% if a.art == 'Bodenbearbeitung' %}
+    <dt>Tiefe</dt><dd>{{ (a.tiefe_cm|menge ~ ' cm') if a.tiefe_cm is not none else '–' }}</dd>
+    {% endif %}
+    <dt>Maschine</dt><dd>{{ a.maschine.name if a.maschine else '–' }}</dd>
+    <dt>Mitarbeiter</dt><dd>{{ a.mitarbeiter.voller_name if a.mitarbeiter else '–' }}</dd>
+    <dt>Bemerkung</dt><dd style="white-space:pre-line">{{ a.bemerkung or '–' }}</dd>
+  </dl>
+</div>
+<div class="card">
+  <form method="post" action="{{ url_for('arbeitsvorgang_loeschen', aid=a.id) }}" class="inline-form"
+        data-confirm="{{ a.art }} vom {{ a.datum|datum_de }} wirklich löschen?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn small danger-outline">Löschen</button>
+  </form>
+</div>
+{% endblock %}

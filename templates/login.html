@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Anmelden{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="card auth-card">
+    <div class="brand-mark auth-mark">🌾</div>
+    <h1>Anmelden</h1>
+    <p class="hint">Melde dich mit deinem Mitarbeiter-Konto an.</p>
+    <form method="post" class="stack-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="fld">
+        <label for="benutzername">Benutzername</label>
+        <input type="text" id="benutzername" name="benutzername" autocomplete="username" required autofocus>
+      </div>
+      <div class="fld">
+        <label for="passwort">Passwort</label>
+        <input type="password" id="passwort" name="passwort" autocomplete="current-password" required>
+      </div>
+      <label class="inline-check"><input type="checkbox" name="bleiben" value="1"> Angemeldet bleiben (30 Tage, z. B. auf dem eigenen Handy)</label>
+      <button type="submit" class="btn primary">Anmelden</button>
+    </form>
+    {% if passkey_host %}
+    <div class="passkey-bereich" style="margin-top:14px" hidden>
+      <button type="button" class="btn" style="width:100%" data-passkey="anmelden" data-host="{{ passkey_host }}" data-token="{{ csrf_token() }}"
+              data-start="{{ url_for('passkey_anmelden_start') }}" data-fertig="{{ url_for('passkey_anmelden') }}"
+              data-next="{{ request.args.get('next', '') }}">Mit Passkey anmelden</button>
+      <p class="passkey-text" role="alert" style="margin-top:10px"></p>
+    </div>
+    <script src="{{ url_for('static', filename='passkey.js') }}"></script>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

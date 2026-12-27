@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_planung_form.html" import felder, wann, menge_text, mischung_pill, mischung_liste %}
+{% block title %}Planung {{ kultur.name }} {{ jahr }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ kultur.name }} {{ jahr }} <small class="muted">Kulturplan</small></h1>
+  <div class="form-actions no-print">
+    <a href="{{ url_for('planung', jahr=jahr) }}" class="btn ghost">Alle Kulturen</a>
+    <a href="{{ url_for('planung_bedarf', jahr=jahr) }}" class="btn ghost">Bedarfsliste</a>
+  </div>
+</div>
+<p class="hint">Gilt für {{ parzellen|length }} Parzelle(n) mit {{ '%.2f'|format(flaeche) }} ha. Abweichungen für einzelne Parzellen machst du unten bei der Parzelle.</p>
+
+<div class="card">
+  <h2>Geplante Massnahmen</h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Wann</th><th>Art</th><th>Mittel</th><th class="num">Menge/ha</th><th class="num">Total ({{ '%.2f'|format(flaeche) }} ha)</th><th>Bemerkung</th><th></th></tr></thead>
+    <tbody>
+    {% for m in plan %}<tr>
+      <td>{{ wann(m) }}</td><td>{{ m.art }}</td><td>{{ m.mittel_name }} {{ mischung_pill(m) }}</td>
+      <td class="num">{{ menge_text(m) }}</td>
+      <td class="num">{% if m.menge_pro_ha is not none %}{{ (m.menge_pro_ha * flaeche)|menge }} {{ m.einheit }}{% endif %}</td>
+      <td class="muted">{{ m.bemerkung or '' }}</td>
+      <td class="actions">
+        <details class="inline-details"><summary class="btn small ghost">Ändern</summary>
+          <form method="post" action="{{ url_for('planung_bearbeiten', mid=m.id) }}" class="form-row">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="zurueck" value="{{ request.path }}">
+            {{ felder(auswahl, m) }}
+            <button type="submit" class="btn small primary">Speichern</button>
+          </form>
+        </details>
+        <form method="post" action="{{ url_for('planung_loeschen', mid=m.id) }}" class="inline-form" data-confirm="{{ m.mittel_name }} aus dem Plan löschen? Anpassungen der Parzellen dazu fallen auch weg.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="zurueck" value="{{ request.path }}">
+          <button type="submit" class="btn small danger-outline">Löschen</button>
+        </form>
+      </td>
+    </tr>{% else %}<tr class="empty-row"><td colspan="7">Noch nichts geplant.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if not plan and vorjahr %}
+  <form method="post" action="{{ url_for('planung_vorjahr', jahr=jahr, kid=kultur.id) }}" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn ghost">Plan aus {{ jahr - 1 }} übernehmen ({{ vorjahr }} Massnahmen)</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Massnahme oder Tankmischung planen</h2>
+  <p class="hint small" style="margin-top:0">Für eine Tankmischung mit «+ weiteres Mittel» alle Mittel einer Fahrt eintragen. Sie bekommen den gleichen Namen und werden beim Schnell erfassen zusammen übernommen. Einzelne Mittel kannst du auch später mit dem gleichen Namen dazunehmen.</p>
+  {{ mischung_liste(plan|map(attribute='mischung')|select|unique|list) }}
+  <form method="post" action="{{ url_for('planung_kultur_neu', jahr=jahr, kid=kultur.id) }}" class="form-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ felder(auswahl, mehrere=True) }}
+    <button type="submit" class="btn primary">Hinzufügen</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Parzellen mit {{ kultur.name }} im {{ jahr }}</h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Parzelle</th><th class="num">Fläche</th><th>Anpassungen</th><th></th></tr></thead>
+    <tbody>{% for p in parzellen %}<tr>
+      <td>{{ p.anzeige }}</td><td class="num">{{ '%.2f'|format(p.flaeche_ha or 0) }} ha</td>
+      <td>{% if anpassungen.get(p.id) %}<span class="pill">{{ anpassungen[p.id] }} angepasst</span>{% else %}<span class="muted">wie Kulturplan</span>{% endif %}</td>
+      <td class="actions"><a href="{{ url_for('planung_parzelle', jahr=jahr, pid=p.id) }}" class="btn small ghost">Plan der Parzelle</a></td>
+    </tr>{% else %}<tr class="empty-row"><td colspan="4">Keine Parzelle hat {{ jahr }} diese Kultur.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endblock %}

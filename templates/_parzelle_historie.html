@@ -1,0 +1,62 @@
+{# Historie-Block einer Parzelle. Erwartet: p #}
+<div class="card">
+  <h2>Historie</h2>
+  <dl class="historie">
+    <dt>Status</dt>
+    <dd>{% set st = status_im_jahr(p, bjahr()) %}<span class="pill {{ st[1] }}">{{ st[0] }}</span>
+      {% if p.aktiv %}<span class="pill ok">wird bewirtschaftet</span>{% else %}<span class="pill muted">nicht bewirtschaftet</span>{% endif %}</dd>
+    <dt>Ist aus … entstanden</dt>
+    <dd>
+      {% if p.entstehung == 'Teilung' %}Schlag aus Teilung von
+      {% elif p.entstehung == 'Zusammenlegung' %}Zusammenlegung von
+      {% else %}Erstanlage{% endif %}
+      {% for v in p.vorgaenger %}<a href="{{ url_for('parzelle_detail', pid=v.id) }}">{{ v.anzeige }}</a>{{ ', ' if not loop.last }}{% endfor %}
+    </dd>
+    <dt>Gültig von</dt><dd>{{ p.gueltig_von|datum_de if p.gueltig_von else 'unbegrenzt' }}</dd>
+    <dt>Gültig bis</dt><dd>{{ p.gueltig_bis|datum_de if p.gueltig_bis else '–' }}</dd>
+    {% for u in p.unterbrueche %}
+    <dt>In Schläge geteilt</dt>
+    <dd>{{ u.von|datum_de }} – {{ u.bis|datum_de }} <span class="muted">(Parzelle inaktiv, die Schläge waren aktiv; danach wieder zusammengeführt)</span></dd>
+    {% endfor %}
+    {% for gruppe in p.nachfolger|groupby('gueltig_von') %}
+    <dt>Wurde zu</dt>
+    <dd>
+      {% set n0 = gruppe.list[0] %}
+      {{ 'Zusammenlegung zu' if n0.entstehung == 'Zusammenlegung' else 'Geteilt in die Schläge' }}
+      {% for n in gruppe.list %}<a href="{{ url_for('parzelle_detail', pid=n.id) }}">{{ n.anzeige }}</a> ({{ '%.4f'|format(n.flaeche_ha) }} ha){{ ', ' if not loop.last }}{% endfor %}
+      <span class="muted">per {{ n0.gueltig_von|datum_de }}</span>
+    </dd>
+    {% endfor %}
+    {% if p.ist_schlag and not p.ist_aktuell and p.vorgaenger|length == 1 and p.vorgaenger[0].gueltig_am(p.gueltig_bis + timedelta1) %}
+    <dt>Danach</dt>
+    <dd>wieder zusammengeführt zu <a href="{{ url_for('parzelle_detail', pid=p.vorgaenger[0].id) }}">{{ p.vorgaenger[0].anzeige }}</a></dd>
+    {% endif %}
+  </dl>
+  {% set perioden = kulturen_tabelle(p) %}
+  <h3 class="kulturen-titel">Kulturen</h3>
+  {% if perioden %}
+  <div class="table-scroll">
+  <table class="kulturen">
+    <thead><tr><th>Jahr</th><th>Art</th><th>Kultur</th><th>Sorte</th><th>Von</th><th>Bis</th><th>Parzelle / Schlag</th><th>Quelle</th></tr></thead>
+    <tbody>
+    {% for k in perioden %}
+      <tr class="{{ 'zwischen' if k.zwischen }} {{ 'fremd' if k.fremd }} {{ 'jahr-markiert' if k.jahr == bjahr() }}">
+        <td>{{ k.jahr or '–' }}</td>
+        <td>{% if k.geplant %}<span class="pill muted" title="in der Zeitlinie geplant – zählt erst mit Einträgen">geplant</span>{% elif k.fremd %}<span class="pill muted" title="Bewirtschaftung durch Dritte – zählt nur für die Fruchtfolge, nicht für Fläche/ÖLN">durch Dritte</span>{% elif k.zwischen %}<span class="pill muted">Zwischenkultur</span>{% else %}<span class="pill ok">Hauptkultur</span>{% endif %}</td>
+        <td class="kultur-name">{% if k.vorschlag %}<span class="muted">Vorschlag: {{ k.kultur.name }}?</span>{% else %}{{ k.kultur.name }}{% endif %}{% if k.durch %} <small class="muted">({{ k.durch }})</small>{% endif %}</td>
+        <td>{{ k.sorte.name if k.sorte else '–' }}</td>
+        <td>{{ k.von|datum_de if k.von else ('ganzes Jahr' if k.fremd or k.info else '?') }}</td>
+        <td>{% if k.fremd or k.info %}<span class="pill muted">{{ k.ende }}</span>{% elif k.bis %}{{ k.bis|datum_de }} <span class="muted">({{ k.ende }})</span>{% elif k.ende == 'laufend' %}<span class="pill ok">laufend</span>{% else %}<span class="pill warn">{{ k.ende }}</span>{% endif %}</td>
+        <td>{% if k.parzelle.id == p.id %}{{ k.parzelle.nummer or k.parzelle.name }}{% else %}<a href="{{ url_for('parzelle_detail', pid=k.parzelle.id) }}">{{ k.parzelle.nummer or k.parzelle.name }}</a>{% endif %}
+          {% if k.rolle %}<span class="muted">({{ k.rolle }})</span>{% endif %}</td>
+        <td>{% if k.url %}<a href="{{ k.url }}">{{ k.quelle }}</a>{% else %}<span class="muted">{{ k.quelle }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="hint">Hauptkulturen zählen im Erntejahr, Zwischenkulturen (grau) im Aussaatjahr. „durch Dritte“: Jahr nicht selbst bewirtschaftet – die Kultur des anderen Bewirtschafters zählt nur für die Fruchtfolge (Vorschläge auf der Parzellenseite im jeweiligen Bewirtschaftungsjahr bestätigen). Beginn = Aussaat, Ende = Ernte; Kulturen ohne Aussaat (Wiesen, Obst …) von der ersten bis zur letzten Erfassung im Jahr.</p>
+  {% else %}
+  <p class="muted">Noch keine Kultur erfasst (Aussaat, Ernte oder aktuelle Kultur).</p>
+  {% endif %}
+</div>
